@@ -164,7 +164,8 @@ class AdaptiveSourceSelectionTest {
         withTimeout(60_000) {
             BatchDownloader(
                 requests = requests,
-                maxConnections = 12,
+                // Keep one request in flight so the shared host circuit-breaker threshold is deterministic.
+                maxConnections = 1,
                 retryRounds = 1,
                 clientOverride = TestTls.testClient()
             ).run()
