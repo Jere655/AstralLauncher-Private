@@ -23,8 +23,16 @@ val launcherVersionCode = (project.findProperty("launcher_version_code") as? Str
 val launcherVersionName = project.findProperty("launcher_version_name") as? String ?: error("The \"launcher_version_name\" property is not set in gradle.properties.")
 
 val defaultOAuthClientID = project.findProperty("oauth_client_id") as? String
-val defaultStorePassword = project.findProperty("default_store_password") as? String ?: error("The \"default_store_password\" property is not set in gradle.properties.")
-val defaultKeyPassword = project.findProperty("default_key_password") as? String ?: error("The \"default_key_password\" property is not set in gradle.properties.")
+val defaultStorePassword = project.findProperty("default_store_password") as? String
+val defaultKeyPassword = project.findProperty("default_key_password") as? String
+val hasCustomDebugSigning = !defaultStorePassword.isNullOrBlank() && !defaultKeyPassword.isNullOrBlank()
+val debugKeystore = file("zalith_launcher_debug.jks")
+require(defaultStorePassword.isNullOrBlank() == defaultKeyPassword.isNullOrBlank()) {
+    "Set both default_store_password and default_key_password to use the custom debug keystore."
+}
+require(!hasCustomDebugSigning || debugKeystore.isFile) {
+    "The custom debug keystore is configured but ZalithLauncher/zalith_launcher_debug.jks is missing."
+}
 val defaultCurseForgeApiKey = project.findProperty("curseforge_api_key") as? String
 
 val projectArch: String = System.getProperty("arch", "all")
@@ -55,11 +63,13 @@ android {
             keyAlias = "movtery_zalith"
             keyPassword = getKeyFromLocal("KEY_PASSWORD", ".key_password.txt")
         }
-        create("debugBuild") {
-            storeFile = file("zalith_launcher_debug.jks")
-            storePassword = defaultStorePassword
-            keyAlias = "movtery_zalith_debug"
-            keyPassword = defaultKeyPassword
+        if (hasCustomDebugSigning) {
+            create("debugBuild") {
+                storeFile = debugKeystore
+                storePassword = requireNotNull(defaultStorePassword)
+                keyAlias = "movtery_zalith_debug"
+                keyPassword = requireNotNull(defaultKeyPassword)
+            }
         }
     }
 
@@ -87,7 +97,9 @@ android {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            signingConfig = signingConfigs.getByName("debugBuild")
+            if (hasCustomDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugBuild")
+            }
         }
     }
 
