@@ -1,13 +1,15 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
-   See https://developer.android.com/guide/topics/data/autobackup
-   for details.
-   Note: This file is ignored for devices older that API 31
-   See https://developer.android.com/about/versions/12/backup-restore
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Auto Backup rules (API < 31; see data_extraction_rules.xml for newer).
+  The accounts database holds OAuth refresh tokens and third-party auth
+  passwords (field-encrypted, but defence in depth), and MMKV/shared
+  preferences hold launcher state that must not leave the device.
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <exclude domain="database" path="launcher_data.db" />
+    <exclude domain="database" path="launcher_data.db-journal" />
+    <exclude domain="database" path="launcher_data.db-wal" />
+    <exclude domain="database" path="launcher_data.db-shm" />
+    <exclude domain="sharedpref" path="." />
+    <exclude domain="file" path="mmkv/" />
 </full-backup-content>

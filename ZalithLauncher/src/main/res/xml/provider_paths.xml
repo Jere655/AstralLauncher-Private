@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only the app's own external files/cache and internal cache can be shared
+  through FileProvider. The previous external-path "." root made the whole
+  shared storage shareable by URI grant.
+-->
 <paths>
     <external-files-path name="external_files_path" path="." />
     <external-cache-path name="external_cache_path" path="." />
     <cache-path name="cache" path="." />
-    <external-path name="external" path="." />
+    <files-path name="files" path="." />
 </paths>

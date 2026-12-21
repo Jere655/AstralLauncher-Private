@@ -20,6 +20,7 @@ package com.movtery.zalithlauncher.utils.logging
 
 import android.content.Context
 import android.util.Log
+import com.movtery.zalithlauncher.BuildConfig
 import com.movtery.zalithlauncher.BuildKeys
 import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.setting.AllSettings
@@ -144,7 +145,14 @@ object Logger : CoroutineScope {
     }
 
     private fun handleLogMessage(message: LogMessage) {
-        val formatted = formatMessage(message)
+        // DEBUG/TRACE stay out of release builds: the log file lives in
+        // external app storage and can be zipped/shared for support.
+        if (!BuildConfig.DEBUG &&
+            (message.level == Level.DEBUG || message.level == Level.TRACE)
+        ) {
+            return
+        }
+        val formatted = redactSecrets(formatMessage(message))
 
         //输出到 Logcat
         printToLogcat(message.level, formatted)
@@ -152,7 +160,8 @@ object Logger : CoroutineScope {
         logWriter?.apply {
             println(formatted)
             message.throwable?.also { th ->
-                th.printStackTrace(this@apply)
+                // Stack traces can embed tokens/URLs in exception messages.
+                println(redactSecrets(Log.getStackTraceString(th)))
                 printToLogcat(message.level, th)
             }
             flush()
@@ -170,7 +179,7 @@ object Logger : CoroutineScope {
     }
 
     private fun printToLogcat(level: Level, throwable: Throwable) {
-        val thMessage = Log.getStackTraceString(throwable)
+        val thMessage = redactSecrets(Log.getStackTraceString(throwable))
 
         when (level) {
             Level.ERROR -> Log.e("AppLog", thMessage)

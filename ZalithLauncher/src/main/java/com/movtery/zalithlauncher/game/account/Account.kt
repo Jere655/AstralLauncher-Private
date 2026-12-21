@@ -64,6 +64,16 @@ data class Account(
     val hasSkinFile: Boolean
         get() = getSkinFile().exists()
 
+    /**
+     * Never expose tokens or the third-party password through the
+     * generated data-class toString (logs, error messages, debugging).
+     */
+    override fun toString(): String =
+        "Account(uniqueUUID=$uniqueUUID, username=$username, " +
+            "profileId=$profileId, accountType=$accountType, " +
+            "accessToken=<redacted>, refreshToken=<redacted>, " +
+            "clientToken=<redacted>, otherPassword=<redacted>)" 
+
     fun getSkinFile() = File(PathManager.DIR_ACCOUNT_SKIN, "$uniqueUUID.png")
 
     fun getCapeFile() = File(PathManager.DIR_ACCOUNT_CAPE, "$uniqueUUID.png")
