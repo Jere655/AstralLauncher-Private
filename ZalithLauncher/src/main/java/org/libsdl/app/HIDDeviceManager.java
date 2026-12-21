@@ -408,13 +408,16 @@ public class HIDDeviceManager {
         }
 
         // Get our bonded devices.
-        for (BluetoothDevice device : btAdapter.getBondedDevices()) {
-
-            Log.d(TAG, "Bluetooth device available: " + device);
-            if (isSteamController(device)) {
-                connectBluetoothDevice(device);
+        try {
+            for (BluetoothDevice device : btAdapter.getBondedDevices()) {
+                Log.d(TAG, "Bluetooth device available: " + device);
+                if (isSteamController(device)) {
+                    connectBluetoothDevice(device);
+                }
             }
-
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted; skipping bonded controller discovery", e);
+            return;
         }
 
         // NOTE: These don't work on Chromebooks, to my undying dismay.
@@ -460,7 +463,13 @@ public class HIDDeviceManager {
         ArrayList<BluetoothDevice> disconnected = new ArrayList<BluetoothDevice>();
         ArrayList<BluetoothDevice> connected = new ArrayList<BluetoothDevice>();
 
-        List<BluetoothDevice> currentConnected = mBluetoothManager.getConnectedDevices(BluetoothProfile.GATT);
+        List<BluetoothDevice> currentConnected;
+        try {
+            currentConnected = mBluetoothManager.getConnectedDevices(BluetoothProfile.GATT);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted; skipping connected controller scan", e);
+            return;
+        }
 
         for (BluetoothDevice bluetoothDevice : currentConnected) {
             if (!mLastBluetoothDevices.contains(bluetoothDevice)) {
@@ -532,18 +541,24 @@ public class HIDDeviceManager {
             return false;
         }
 
-        // If the device has no local name, we really don't want to try an equality check against it.
-        if (bluetoothDevice.getName() == null) {
+        try {
+            // If the device has no local name, we really don't want to try an equality check against it.
+            String name = bluetoothDevice.getName();
+            if (name == null) {
+                return false;
+            }
+
+            // Steam Controllers will always support Bluetooth Low Energy.
+            if ((bluetoothDevice.getType() & BluetoothDevice.DEVICE_TYPE_LE) == 0) {
+                return false;
+            }
+
+            // Match on the name either the original Steam Controller or the new second-generation one advertise with.
+            return name.equals("SteamController") || name.startsWith("Steam Ctrl");
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while identifying controller", e);
             return false;
         }
-
-        // Steam Controllers will always support Bluetooth Low Energy
-        if ((bluetoothDevice.getType() & BluetoothDevice.DEVICE_TYPE_LE) == 0) {
-            return false;
-        }
-
-        // Match on the name either the original Steam Controller or the new second-generation one advertise with.
-        return bluetoothDevice.getName().equals("SteamController") || bluetoothDevice.getName().startsWith("Steam Ctrl");
     }
 
     private void close() {
