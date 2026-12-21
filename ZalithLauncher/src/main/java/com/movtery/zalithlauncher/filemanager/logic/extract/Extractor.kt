@@ -19,6 +19,10 @@
 package com.movtery.zalithlauncher.filemanager.logic.extract
 
 import com.movtery.zalithlauncher.filemanager.logic.entry.ArchiveType
+import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_ENTRIES
+import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_ENTRY_BYTES
+import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_TOTAL_BYTES
+import com.movtery.zalithlauncher.utils.file.resolveInside
 import com.movtery.zalithlauncher.filemanager.logic.ops.FilePermissions
 import com.movtery.zalithlauncher.filemanager.os.FmLog
 import kotlinx.coroutines.CancellationException
@@ -32,6 +36,7 @@ import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.CompressorStreamFactory
 import java.io.BufferedInputStream
+import java.io.IOException
 import java.io.BufferedOutputStream
 import java.io.InputStream
 import java.io.OutputStream
@@ -107,6 +112,10 @@ object Extractor {
             ArchiveType.SEVEN_Z -> countSevenZ(archive, options.password)
             ArchiveType.TAR -> countTar(archive)
         }
+        if (total > MAX_ARCHIVE_ENTRIES) {
+            throw IOException("Archive has too many entries: $total")
+        }
+        val budget = ExtractionBudget()
         var completed = 0
         var bytesDone = 0L
         val bytesTotal = runCatching { Files.size(archive) }.getOrDefault(0L)
@@ -122,19 +131,22 @@ object Extractor {
             ArchiveType.ZIP -> {
                 extractZip(
                     archive, outputDir, options, ::report, checkCancel,
-                    setCompleted = { completed = it }, onBytesN = ::countBytes
+                    setCompleted = { completed = it }, onBytesN = ::countBytes,
+                    budget = budget
                 )
             }
             ArchiveType.SEVEN_Z -> {
                 extractSevenZ(
                     archive, outputDir, options, ::report, checkCancel,
-                    setCompleted = { completed = it }, onBytesN = ::countBytes
+                    setCompleted = { completed = it }, onBytesN = ::countBytes,
+                    budget = budget
                 )
             }
             ArchiveType.TAR -> {
                 extractTar(
                     archive, outputDir, ::report, checkCancel,
-                    setCompleted = { completed = it }, onBytesN = ::countBytes
+                    setCompleted = { completed = it }, onBytesN = ::countBytes,
+                    budget = budget
                 )
             }
         }
@@ -243,7 +255,8 @@ object Extractor {
         report: (String?) -> Unit,
         checkCancel: () -> Boolean,
         setCompleted: (Int) -> Unit,
-        onBytesN: (Int) -> Unit
+        onBytesN: (Int) -> Unit,
+        budget: ExtractionBudget
     ) {
         var completed = 0
         val zip = try {
@@ -267,13 +280,13 @@ object Extractor {
                     checkCancel()
                     val name = header.fileName
                     val relative = safeRelative(name) ?: continue
-                    val target = outputDir.resolve(relative)
+                    val target = confinedTarget(outputDir, relative)
                     if (header.isDirectory) {
                         Files.createDirectories(target)
                         FilePermissions.apply(target)
                         continue
                     }
-                    Files.createDirectories(target.parent)
+                    prepareTargetFile(outputDir, relative, target)
                     val input = try {
                         z.getInputStream(header)
                     } catch (e: Exception) {
@@ -284,7 +297,7 @@ object Extractor {
                     }
                     input.use { ins ->
                         BufferedOutputStream(Files.newOutputStream(target)).use { out ->
-                            copyBuffer(ins, out, checkCancel, onBytesN)
+                            copyBuffer(ins, out, checkCancel, onBytesN, budget)
                         }
                     }
                     FilePermissions.apply(target)
@@ -326,7 +339,8 @@ object Extractor {
         report: (String?) -> Unit,
         checkCancel: () -> Boolean,
         setCompleted: (Int) -> Unit,
-        onBytesN: (Int) -> Unit
+        onBytesN: (Int) -> Unit,
+        budget: ExtractionBudget
     ) {
         var completed = 0
         val sevenZ = try {
@@ -353,7 +367,7 @@ object Extractor {
                         throw e
                     }
                     try {
-                        extractSevenZEntry(sz, entry, outputDir, checkCancel, onBytesN)
+                        extractSevenZEntry(sz, entry, outputDir, checkCancel, onBytesN, budget)
                     } catch (e: Exception) {
                         if (isPasswordError(e)) throw passwordException(options, e)
                         throw e
@@ -373,10 +387,11 @@ object Extractor {
         entry: SevenZArchiveEntry,
         outputDir: Path,
         checkCancel: () -> Boolean,
-        onBytesN: (Int) -> Unit
+        onBytesN: (Int) -> Unit,
+        budget: ExtractionBudget
     ) {
         val relative = safeRelative(entry.name) ?: return
-        val target = outputDir.resolve(relative)
+        val target = confinedTarget(outputDir, relative)
 
         if (entry.isDirectory) {
             withContext(Dispatchers.IO) {
@@ -387,11 +402,11 @@ object Extractor {
         }
 
         withContext(Dispatchers.IO) {
-            Files.createDirectories(target.parent)
+            prepareTargetFile(outputDir, relative, target)
             val input = sevenZ.getInputStream(entry)
             input.use { ins ->
                 BufferedOutputStream(Files.newOutputStream(target)).use { out ->
-                    copyBuffer(ins, out, checkCancel, onBytesN)
+                    copyBuffer(ins, out, checkCancel, onBytesN, budget)
                 }
             }
         }
@@ -420,7 +435,8 @@ object Extractor {
         report: (String?) -> Unit,
         checkCancel: () -> Boolean,
         setCompleted: (Int) -> Unit,
-        onBytesN: (Int) -> Unit
+        onBytesN: (Int) -> Unit,
+        budget: ExtractionBudget
     ) {
         withContext(Dispatchers.IO) {
             var completed = 0
@@ -431,15 +447,15 @@ object Extractor {
                         checkCancel()
                         val entry = tar.nextEntry ?: break
                         val relative = safeRelative(entry.name) ?: continue
-                        val target = outputDir.resolve(relative)
+                        val target = confinedTarget(outputDir, relative)
                         if (entry.isDirectory) {
                             Files.createDirectories(target)
                             FilePermissions.apply(target)
                             continue
                         }
-                        Files.createDirectories(target.parent)
+                        prepareTargetFile(outputDir, relative, target)
                         BufferedOutputStream(Files.newOutputStream(target)).use { out ->
-                            copyBuffer(tar, out, checkCancel, onBytesN)
+                            copyBuffer(tar, out, checkCancel, onBytesN, budget)
                         }
                         FilePermissions.apply(target)
                         completed++
@@ -525,17 +541,50 @@ object Extractor {
         return normalized
     }
 
+    /**
+     * Canonical confinement for an archive entry: rejects writes through
+     * pre-existing symlinks that escape [outputDir] (safeRelative alone is
+     * only a lexical check).
+     */
+    private fun confinedTarget(outputDir: Path, relative: Path): Path =
+        resolveInside(outputDir.toFile(), relative.toString()).toPath()
+
+    private fun prepareTargetFile(outputDir: Path, relative: Path, target: Path) {
+        target.parent?.let { Files.createDirectories(it) }
+        // Re-check now that the parents exist on disk.
+        confinedTarget(outputDir, relative)
+        if (Files.isSymbolicLink(target)) Files.delete(target)
+    }
+
+    /** Shared decompression budget for one extraction (zip-bomb guard). */
+    private class ExtractionBudget {
+        private var totalBytes = 0L
+        fun add(bytes: Int) {
+            totalBytes += bytes
+            if (totalBytes > MAX_ARCHIVE_TOTAL_BYTES) {
+                throw IOException("Archive exceeds the maximum decompressed size")
+            }
+        }
+    }
+
     private fun copyBuffer(
         input: InputStream,
         output: OutputStream,
         checkCancel: () -> Boolean,
-        onBytesN: (Int) -> Unit
+        onBytesN: (Int) -> Unit,
+        budget: ExtractionBudget
     ) {
         val buf = ByteArray(BUFFER_SIZE)
+        var entryBytes = 0L
         while (true) {
             checkCancel()
             val n = input.read(buf)
             if (n < 0) break
+            entryBytes += n
+            if (entryBytes > MAX_ARCHIVE_ENTRY_BYTES) {
+                throw IOException("Archive entry exceeds the maximum decompressed size")
+            }
+            budget.add(n)
             output.write(buf, 0, n)
             onBytesN(n)
         }

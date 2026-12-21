@@ -29,9 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okio.BufferedSource
-import okio.buffer
-import okio.sink
-import okio.source
 import org.apache.commons.codec.binary.Hex
 import org.apache.commons.codec.digest.DigestUtils
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
@@ -256,13 +253,15 @@ fun ZipEntry.readText(
         readUtf8()
     }
 ): String {
-    return zip.getInputStream(this)
-        .source()
-        .buffer()
-        .use { bufferedSource ->
-            bufferedSource.readSource()
-        }
+    // Manifests are small; never load an unbounded entry into memory.
+    val bytes = zip.getInputStream(this).use { input ->
+        input.readBytesWithLimit(MAX_ZIP_TEXT_BYTES)
+    }
+    return okio.Buffer().write(bytes).readSource()
 }
+
+/** Ceiling for text entries (manifests) read fully into memory: 16 MiB. */
+private const val MAX_ZIP_TEXT_BYTES: Int = 16 * 1024 * 1024
 
 /**
  * 从ZIP文件中提取指定内部路径下的所有条目到输出目录，保持相对路径结构
@@ -330,9 +329,9 @@ private suspend fun <T : ZipEntryBase> extractZipEntries(
         else -> "$internalPath/"
     }
 
-    val rootPath = outputDir.absoluteFile.toPath().normalize()
-
     val createdDirs = HashSet<String>()
+    var entryCount = 0
+    var totalBytes = 0L
 
     withContext(Dispatchers.IO) {
         while (entriesIter.hasNext()) {
@@ -347,17 +346,13 @@ private suspend fun <T : ZipEntryBase> extractZipEntries(
             val relative = name.removePrefix(prefix)
             if (relative.isEmpty()) continue
 
-            //防止路径穿越
-            if (relative.contains("../") || relative.contains("..\\")) {
-                throw SecurityException("Illegal path traversal detected: $name")
+            if (++entryCount > MAX_ARCHIVE_ENTRIES) {
+                throw IOException("Archive has too many entries")
             }
 
-            val targetFile = File(outputDir, relative)
-            val targetPath = targetFile.toPath().normalize()
-
-            if (!targetPath.startsWith(rootPath)) {
-                throw SecurityException("Illegal path outside output directory: $name")
-            }
+            // Canonical confinement: rejects absolute/traversing names and
+            // writes through pre-existing symlinks escaping outputDir.
+            val targetFile = resolveInside(outputDir, relative)
 
             if (entry.isDirectory) {
                 val absDir = targetFile.absolutePath
@@ -372,10 +367,18 @@ private suspend fun <T : ZipEntryBase> extractZipEntries(
             if (createdDirs.add(parentPath)) {
                 parent.mkdirs()
             }
+            // Re-check now that parents exist (symlink planted meanwhile).
+            resolveInside(outputDir, relative)
+            if (java.nio.file.Files.isSymbolicLink(targetFile.toPath())) {
+                targetFile.delete()
+            }
 
-            inputStreamProvider(entry).source().use { source ->
-                targetFile.sink().buffer().use { sink ->
-                    sink.writeAll(source)
+            inputStreamProvider(entry).use { input ->
+                FileOutputStream(targetFile).use { output ->
+                    totalBytes += input.copyToWithLimit(
+                        output,
+                        minOf(MAX_ARCHIVE_ENTRY_BYTES, MAX_ARCHIVE_TOTAL_BYTES - totalBytes)
+                    )
                 }
             }
         }
@@ -405,14 +408,11 @@ fun ZipFile.extractEntryToFile(entry: ZipEntry, outputFile: File) {
 
     outputFile.ensureParentDirectory()
 
+    if (java.nio.file.Files.isSymbolicLink(outputFile.toPath())) outputFile.delete()
     getInputStream(entry).use { input ->
         outputFile.outputStream().use { output ->
-            input.source().buffer().use { source ->
-                output.sink().buffer().use { sink ->
-                    sink.writeAll(source)
-                    sink.flush()
-                }
-            }
+            input.copyToWithLimit(output, MAX_ARCHIVE_ENTRY_BYTES)
+            output.flush()
         }
     }
 }
@@ -460,15 +460,28 @@ suspend fun copyDirectoryContents(
 
     val allFiles = mutableListOf<File>()
 
-    normalizedFrom.walkTopDown().forEach { file ->
-        ensureActive()
-        val targetPath = File(normalizedTo, file.relativeTo(normalizedFrom).path)
-        if (file.isDirectory) {
-            targetPath.mkdirs()
-        } else {
-            allFiles.add(file)
+    var totalBytes = 0L
+    normalizedFrom.walkTopDown()
+        // Never descend into symlinked directories: an overrides folder in a
+        // modpack must not be able to pull files from outside the pack.
+        .onEnter { dir -> dir == normalizedFrom || !java.nio.file.Files.isSymbolicLink(dir.toPath()) }
+        .forEach { file ->
+            ensureActive()
+            if (java.nio.file.Files.isSymbolicLink(file.toPath())) return@forEach
+            val relative = file.relativeTo(normalizedFrom).path
+            val targetPath = resolveInside(normalizedTo, relative)
+            if (file.isDirectory) {
+                targetPath.mkdirs()
+            } else {
+                totalBytes += file.length()
+                if (allFiles.size >= MAX_ARCHIVE_ENTRIES ||
+                    totalBytes > MAX_ARCHIVE_TOTAL_BYTES
+                ) {
+                    throw IOException("Directory copy exceeds the maximum allowed size")
+                }
+                allFiles.add(file)
+            }
         }
-    }
 
     val fileCount = allFiles.size
 
@@ -479,9 +492,14 @@ suspend fun copyDirectoryContents(
 
     allFiles.forEachIndexed { index, file ->
         ensureActive()
-        val targetFile = File(normalizedTo, file.relativeTo(normalizedFrom).path)
+        val targetFile = resolveInside(
+            normalizedTo, file.relativeTo(normalizedFrom).path
+        )
         try {
             targetFile.ensureParentDirectory()
+            if (java.nio.file.Files.isSymbolicLink(targetFile.toPath())) {
+                targetFile.delete()
+            }
             file.copyTo(targetFile, overwrite = true)
             Logger.info(TAG, "copied: ${file.path} -> ${targetFile.path}")
         } catch (e: IOException) {
