@@ -14,23 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  sdk-diagnostic:
-    name: Android SDK package diagnostic
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: "15859902"
-          accept-android-sdk-licenses: true
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358"
-      - name: List Android 37 SDK packages
-        run: sdkmanager --list | awk '/android-37/{print}'
-
   jvm-tests:
     name: JVM unit tests
     runs-on: ubuntu-latest
@@ -47,7 +30,7 @@ jobs:
         with:
           cmdline-tools-version: "15859902"
           accept-android-sdk-licenses: true
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
       - uses: gradle/actions/setup-gradle@v5
         with:
           add-job-summary: "on-failure"
@@ -70,7 +53,7 @@ jobs:
         with:
           cmdline-tools-version: "15859902"
           accept-android-sdk-licenses: true
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
       - uses: gradle/actions/setup-gradle@v5
         with:
           add-job-summary: "on-failure"
@@ -93,7 +76,7 @@ jobs:
         with:
           cmdline-tools-version: "15859902"
           accept-android-sdk-licenses: true
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
       - uses: gradle/actions/setup-gradle@v5
         with:
           add-job-summary: "on-failure"

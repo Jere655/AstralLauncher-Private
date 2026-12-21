@@ -49,7 +49,7 @@ jobs:
         with:
           cmdline-tools-version: "15859902"
           accept-android-sdk-licenses: true
-          packages: "platform-tools platforms;android-36 build-tools;35.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
