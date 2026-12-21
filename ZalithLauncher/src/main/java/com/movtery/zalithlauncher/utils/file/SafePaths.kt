@@ -182,3 +182,14 @@ fun InputStream.readBytesWithLimit(maxBytes: Int): ByteArray {
     copyToWithLimit(output, maxBytes.toLong())
     return output.toByteArray()
 }
+
+/**
+ * True for archive entries that name the extraction root itself
+ * ("" , "." , "./"): legitimate in tar/zip files, they carry no content
+ * and must be skipped rather than resolved (resolveInside rejects them).
+ */
+fun isArchiveRootEntry(entryName: String): Boolean {
+    val segments = entryName.replace('\\', '/').split('/')
+        .filter { it.isNotEmpty() && it != "." }
+    return segments.isEmpty()
+}
