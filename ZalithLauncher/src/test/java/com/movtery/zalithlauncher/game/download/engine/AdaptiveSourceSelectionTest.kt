@@ -141,6 +141,7 @@ class AdaptiveSourceSelectionTest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
+            with(TestTls) { server.useTestHttps() }
             server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
@@ -165,7 +166,7 @@ class AdaptiveSourceSelectionTest {
                 requests = requests,
                 maxConnections = 12,
                 retryRounds = 1,
-                clientOverride = OkHttpClient()
+                clientOverride = TestTls.testClient()
             ).run()
         }
 
@@ -198,9 +199,11 @@ class AdaptiveSourceSelectionTest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient.Builder()
-                    .readTimeout(10, TimeUnit.SECONDS)
-                    .build(),
+                client = with(TestTls) {
+                    OkHttpClient.Builder().trustTestTls()
+                        .readTimeout(10, TimeUnit.SECONDS)
+                        .build()
+                },
                 slowWindowNanos = 800_000_000L,
                 slowFloorBytesPerSec = 8L * 1024L
             ).download()
@@ -231,7 +234,7 @@ class AdaptiveSourceSelectionTest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 

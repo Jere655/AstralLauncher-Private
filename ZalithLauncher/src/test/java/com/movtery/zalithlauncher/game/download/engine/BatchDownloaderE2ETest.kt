@@ -24,7 +24,6 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
-import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -75,6 +74,7 @@ class BatchDownloaderE2ETest {
     private fun startServer(): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = StaticSource()
+            with(TestTls) { server.useTestHttps() }
             server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
@@ -107,7 +107,7 @@ class BatchDownloaderE2ETest {
                 requests = requests,
                 maxConnections = 12,
                 retryRounds = 1,
-                clientOverride = OkHttpClient()
+                clientOverride = TestTls.testClient()
             )
             batch.onUpdate = { }
             batch.onFileSuccess = { request ->

@@ -106,6 +106,7 @@ class StallRecoveryTest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
+            with(TestTls) { server.useTestHttps() }
             server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
@@ -115,10 +116,12 @@ class StallRecoveryTest {
 
     /** 读超时 1s、正文停摆 1.5s 的固定台架：一定在正文阶段触发读超时 */
     private fun stallingClient(protocols: List<Protocol>): OkHttpClient =
-        OkHttpClient.Builder()
-            .protocols(protocols)
-            .readTimeout(1000, TimeUnit.MILLISECONDS)
-            .build()
+        with(TestTls) {
+            OkHttpClient.Builder().trustTestTls()
+                .protocols(protocols)
+                .readTimeout(1000, TimeUnit.MILLISECONDS)
+                .build()
+        }
 
     /**
      * HTTP/1.1 单源永久停摆：超时记到源上触发熔断与软禁用，

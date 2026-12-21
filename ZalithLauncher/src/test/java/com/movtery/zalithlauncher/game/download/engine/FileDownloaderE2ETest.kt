@@ -32,7 +32,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import okhttp3.OkHttpClient
 import java.io.File
 import java.net.InetAddress
 import java.nio.file.Files
@@ -158,6 +157,7 @@ class FileDownloaderE2ETest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
+            with(TestTls) { server.useTestHttps() }
             server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
@@ -186,7 +186,7 @@ class FileDownloaderE2ETest {
                 stats = DownloadStats(),
                 allowExtraConnection = { true },
                 maxWorkersPerFile = 6,
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -207,7 +207,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(8),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -233,7 +233,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(8),
                 stats = DownloadStats(),
                 allowExtraConnection = { true },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -253,7 +253,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(8),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -270,7 +270,7 @@ class FileDownloaderE2ETest {
         )
 
         withTimeout(TEST_TIMEOUT_MS) {
-            DownloadEngine.download(request = unknownSizeRequest, client = OkHttpClient())
+            DownloadEngine.download(request = unknownSizeRequest, client = TestTls.testClient())
         }
 
         assertArrayEquals(payload, target.readBytes())
@@ -294,7 +294,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -323,7 +323,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
