@@ -22,6 +22,7 @@ import com.movtery.zalithlauncher.path.createRequestBuilder
 import com.movtery.zalithlauncher.utils.file.calculateFileSha1
 import com.movtery.zalithlauncher.utils.file.ensureParentDirectory
 import com.movtery.zalithlauncher.utils.logging.Logger
+import com.movtery.zalithlauncher.utils.network.redactUrlForLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -102,7 +103,20 @@ class FileDownloader(
 
     private suspend fun runSingleAttempt(partFile: File) {
         synchronized(contributedSources) { contributedSources.clear() }
-        val chain = SegmentChain(request.expectedSize.takeIf { it > 0 } ?: -1L)
+        // When the expected size is known, allow modest manifest drift but
+        // never an unbounded stream; otherwise use the request ceiling.
+        val effectiveMaxBytes = if (request.expectedSize > 0) {
+            minOf(
+                request.maxBytes,
+                maxOf(request.expectedSize * 2, request.expectedSize + 16L * 1024 * 1024)
+            )
+        } else {
+            request.maxBytes
+        }
+        val chain = SegmentChain(
+            request.expectedSize.takeIf { it > 0 } ?: -1L,
+            maxBytes = effectiveMaxBytes
+        )
         withContext(Dispatchers.IO) {
             RandomAccessFile(partFile, "rw").use { randomAccess ->
                 val channel = randomAccess.channel
@@ -218,7 +232,7 @@ class FileDownloader(
 
     /** 统一的失败归类：换源由调度循环在下一拍自动发生 */
     private fun guardFailure(source: SourceSet.Source, block: () -> Unit) {
-        Logger.info(TAG, "Downloading: ${source.url}")
+        Logger.info(TAG, "Downloading: ${redactUrlForLog(source.url)}")
         try {
             block()
             synchronized(contributedSources) {
@@ -232,7 +246,7 @@ class FileDownloader(
             throw cancellationOf(e)
         } catch (e: Exception) {
             if (e.isInterruptedByCancellation()) throw cancellationOf(e)
-            Logger.warning(TAG, "Failed: ${source.url}")
+            Logger.warning(TAG, "Failed: ${redactUrlForLog(source.url)}")
             source.recordFailure(e)
         }
     }
@@ -401,7 +415,9 @@ class FileDownloader(
         }
         if (!sources.isEmpty()) {
             appendLine().append("sources used:")
-            sources.forEach { appendLine().append("  ").append(it) }
+            sources.forEach {
+                appendLine().append("  ").append(redactUrlForLog(it))
+            }
         }
     })
 

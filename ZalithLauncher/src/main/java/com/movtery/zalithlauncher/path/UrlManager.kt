@@ -21,6 +21,8 @@ package com.movtery.zalithlauncher.path
 import com.movtery.zalithlauncher.BuildConfig
 import com.movtery.zalithlauncher.BuildKeys
 import com.movtery.zalithlauncher.utils.network.ResilientDns
+import com.movtery.zalithlauncher.utils.network.upgradeToHttpsUrl
+import java.io.IOException
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
@@ -78,16 +80,29 @@ private fun isCurseForgeHost(host: String): Boolean =
  * It automatically injects the `x-api-key` header when the request targets a
  * CurseForge host, provided the API key is not blank.
  */
+/**
+ * Network interceptor (runs on every redirect leg): the CurseForge key is
+ * added only when the final host is a CurseForge host and stripped
+ * otherwise, so a redirect to a third-party domain cannot leak it. OkHttp
+ * only strips Authorization on cross-host redirects, not custom headers.
+ */
 private val CURSEFORGE_INTERCEPTOR = Interceptor { chain ->
     val request = chain.request()
+    val builder = request.newBuilder()
     if (isCurseForgeHost(request.url.host)) {
         val apiKey = BuildKeys.CURSEFORGE_API
-        if (apiKey.isNotBlank()) {
-            val newRequest = request.newBuilder()
-                .header("x-api-key", apiKey)
-                .build()
-            return@Interceptor chain.proceed(newRequest)
-        }
+        if (apiKey.isNotBlank()) builder.header("x-api-key", apiKey)
+    } else {
+        builder.removeHeader("x-api-key")
+    }
+    chain.proceed(builder.build())
+}
+
+/** Refuses cleartext requests and https->http redirect downgrades. */
+private val HTTPS_ONLY_INTERCEPTOR = Interceptor { chain ->
+    val request = chain.request()
+    if (!request.url.isHttps) {
+        throw IOException("Refusing cleartext HTTP request to ${request.url.host}")
     }
     chain.proceed(request)
 }
@@ -133,12 +148,13 @@ val GLOBAL_CLIENT = HttpClient(OkHttp) {
         preconfigured = createOkHttpClientBuilder().build()
     }
 }.apply {
+    // The x-api-key header is injected by the OkHttp network interceptor in
+    // the preconfigured engine, scoped to the final (post-redirect) host.
     requestPipeline.intercept(HttpRequestPipeline.State) {
-        if (isCurseForgeHost(context.url.host)) {
-            val apiKey = BuildKeys.CURSEFORGE_API
-            if (apiKey.isNotBlank()) {
-                context.header("x-api-key", apiKey)
-            }
+        if (context.url.protocol.name != "https") {
+            throw IOException(
+                "Refusing cleartext HTTP request to ${context.url.host}"
+            )
         }
     }
 }
@@ -148,7 +164,10 @@ fun createRequestBuilder(url: String): Request.Builder {
 }
 
 fun createRequestBuilder(url: String, body: RequestBody?): Request.Builder {
-    val request = Request.Builder().url(url).header("User-Agent", URL_USER_AGENT)
+    // Manifest/download URLs are upgraded to HTTPS; other schemes refused.
+    val request = Request.Builder()
+        .url(upgradeToHttpsUrl(url))
+        .header("User-Agent", URL_USER_AGENT)
     body?.let{ request.post(it) }
     return request
 }
@@ -161,7 +180,9 @@ fun createOkHttpClientBuilder(action: (OkHttpClient.Builder) -> Unit = { }): OkH
         .dns(ResilientDns) //系统 DNS 解析失败时，自动回退到 DoH 解析
         .protocols(listOf(Protocol.HTTP_1_1))
         .callTimeout(TIME_OUT, TimeUnit.MILLISECONDS)
-        .addInterceptor(CURSEFORGE_INTERCEPTOR)
+        .followSslRedirects(false)
+        .addInterceptor(HTTPS_ONLY_INTERCEPTOR)
+        .addNetworkInterceptor(CURSEFORGE_INTERCEPTOR)
         .addInterceptor(USER_AGENT_INTERCEPTOR)
         .apply(action)
 }
@@ -203,7 +224,9 @@ private fun buildDownloadClient(
         .readTimeout(readTimeoutMillis, TimeUnit.MILLISECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
-        .addInterceptor(CURSEFORGE_INTERCEPTOR)
+        .followSslRedirects(false)
+        .addInterceptor(HTTPS_ONLY_INTERCEPTOR)
+        .addNetworkInterceptor(CURSEFORGE_INTERCEPTOR)
         .addInterceptor(USER_AGENT_INTERCEPTOR)
         .build()
         // 注意：不设置 callTimeout，因为文件大小差异极大

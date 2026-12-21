@@ -20,6 +20,7 @@ package com.movtery.zalithlauncher.utils.network
 
 import com.movtery.zalithlauncher.path.GLOBAL_CLIENT
 import com.movtery.zalithlauncher.path.GLOBAL_JSON
+import com.movtery.zalithlauncher.utils.file.readBytesWithLimit
 import com.movtery.zalithlauncher.utils.logging.Logger
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
@@ -47,22 +48,22 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "NetWorks"
 
+/** Ceiling for API bodies read fully into memory: 32 MiB. */
+const val MAX_HTTP_BODY_BYTES: Int = 32 * 1024 * 1024
+
 @OptIn(ExperimentalSerializationApi::class)
 suspend inline fun <reified T> HttpResponse.safeBodyAsJson(): T {
-    return GLOBAL_JSON.decodeFromStream(bodyAsChannel().toInputStream())
+    val bytes = bodyAsChannel().toInputStream().use { input ->
+        input.readBytesWithLimit(MAX_HTTP_BODY_BYTES)
+    }
+    return GLOBAL_JSON.decodeFromStream(bytes.inputStream())
 }
 
 suspend fun HttpResponse.safeBodyAsText(): String {
-    val channel = bodyAsChannel()
-    return channel.toInputStream().bufferedReader().use { reader ->
-        val buffer = CharArray(8 * 1024)
-        val sb = StringBuilder()
-        var read: Int
-        while (reader.read(buffer).also { read = it } != -1) {
-            sb.appendRange(buffer, 0, read)
-        }
-        sb.toString()
+    val bytes = bodyAsChannel().toInputStream().use { input ->
+        input.readBytesWithLimit(MAX_HTTP_BODY_BYTES)
     }
+    return String(bytes, Charsets.UTF_8)
 }
 
 suspend inline fun <reified T> submitForm(
@@ -71,7 +72,7 @@ suspend inline fun <reified T> submitForm(
     context: CoroutineContext = Dispatchers.IO
 ): T = withContext(context) {
     GLOBAL_CLIENT.submitForm(
-        url = url,
+        url = requireHttpsUrl(url),
         formParameters = parameters
     ) {
         contentType(ContentType.Application.FormUrlEncoded)
@@ -84,7 +85,7 @@ suspend inline fun <reified T> httpPostJson(
     body: Any,
     context: CoroutineContext = Dispatchers.IO
 ): T = withContext(context) {
-    GLOBAL_CLIENT.post(url) {
+    GLOBAL_CLIENT.post(requireHttpsUrl(url)) {
         contentType(ContentType.Application.Json)
         headers?.takeIf { it.isNotEmpty() }?.forEach { (k, v) -> header(k, v) }
         setBody(body)
@@ -97,7 +98,7 @@ suspend inline fun <reified T> httpGetJson(
     parameters: Parameters? = null,
     context: CoroutineContext = Dispatchers.IO
 ): T = withContext(context) {
-    GLOBAL_CLIENT.get(url) {
+    GLOBAL_CLIENT.get(requireHttpsUrl(url)) {
         headers?.takeIf { it.isNotEmpty() }?.forEach { (k, v) -> header(k, v) }
         parameters?.let { value ->
             url {

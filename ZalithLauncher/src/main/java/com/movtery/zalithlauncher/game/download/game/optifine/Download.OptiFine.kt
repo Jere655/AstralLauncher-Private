@@ -28,6 +28,8 @@ import com.movtery.zalithlauncher.game.addons.modloader.ModLoader
 import com.movtery.zalithlauncher.game.addons.modloader.optifine.OptiFineVersion
 import com.movtery.zalithlauncher.game.addons.modloader.optifine.OptiFineVersions
 import com.movtery.zalithlauncher.ui.androidText
+import com.movtery.zalithlauncher.utils.file.requireSafeFileName
+import com.movtery.zalithlauncher.utils.file.resolveInside
 import com.movtery.zalithlauncher.utils.isChinaMainland
 import com.movtery.zalithlauncher.utils.network.downloadFile
 import com.movtery.zalithlauncher.utils.network.withSpeedReport
@@ -79,7 +81,8 @@ fun getOptiFineDownloadTask(
             ) {
                 downloadFile(
                     url = optifineUrl,
-                    outputFile = targetTempInstaller
+                    outputFile = targetTempInstaller,
+                    maxBytes = 512L * 1024 * 1024
                 )
             }
         }
@@ -115,8 +118,11 @@ fun getOptiFineModsDownloadTask(
             ) { report ->
                 downloadFile(
                     url = optifineUrl,
-                    outputFile = File(tempModsDir, optifine.fileName),
-                    sizeCallback = report
+                    outputFile = resolveInside(
+                        tempModsDir, requireSafeFileName(optifine.fileName)
+                    ),
+                    sizeCallback = report,
+                    maxBytes = 512L * 1024 * 1024
                 )
             }
         }

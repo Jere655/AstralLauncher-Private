@@ -96,7 +96,14 @@ data class RemoteData(
         @SerialName("arch")
         val arch: Arch,
         @SerialName("size")
-        val size: Long = 0L
+        val size: Long = 0L,
+        /**
+         * SHA-256 of the APK, when the publisher provides it. Surfaced to
+         * the user before download so the file can be verified; Android's
+         * signature check remains the enforcement point at install time.
+         */
+        @SerialName("sha256")
+        val sha256: String? = null
     ) {
         @Serializable
         enum class Arch {

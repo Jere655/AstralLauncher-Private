@@ -127,8 +127,13 @@ object ResilientDns : Dns {
                 .filter { it.optInt("type") == 1 || it.optInt("type") == 28 } //A 与 AAAA 记录
                 .mapNotNull { record ->
                     record.optString("data").takeIf { it.isNotBlank() }?.let { ip ->
-                        //IP 字面量不会触发额外的 DNS 查询
+                        // Only literal IPs: anything else would trigger a
+                        // second, attacker-influenced DNS lookup. Public DoH
+                        // answers pointing into private/reserved ranges are
+                        // a DNS-rebinding signal and are dropped.
+                        if (!isIpLiteral(ip)) return@let null
                         runCatching { InetAddress.getByName(ip) }.getOrNull()
+                            ?.takeUnless { isPrivateOrReservedAddress(it) }
                     }
                 }
                 .distinctBy { it.hostAddress }
