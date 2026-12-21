@@ -12,6 +12,7 @@ import static org.lwjgl.glfw.CallbackBridge.windowWidth;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.graphics.Insets;
+import android.graphics.PixelFormat;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -149,7 +150,7 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
 
     public void surfaceChanged(){
         // The first two args are ignored
-        surfaceChanged(null, 0, windowWidth, windowHeight);
+        surfaceChanged(null, PixelFormat.RGBA_8888, windowWidth, windowHeight);
     }
 
     // Called when the surface is resized
