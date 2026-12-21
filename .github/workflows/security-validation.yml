@@ -36,6 +36,15 @@ jobs:
           add-job-summary: "on-failure"
       - name: Run JVM unit tests
         run: ./gradlew :ZalithLauncher:testDebugUnitTest --stacktrace
+      - name: Upload JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-results
+          path: |
+            ZalithLauncher/build/test-results/
+            ZalithLauncher/build/reports/tests/
+          if-no-files-found: warn
 
   android-lint:
     name: Android Lint
@@ -59,6 +68,13 @@ jobs:
           add-job-summary: "on-failure"
       - name: Run Android Lint
         run: ./gradlew :ZalithLauncher:lintDebug --stacktrace
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-reports
+          path: ZalithLauncher/build/reports/
+          if-no-files-found: warn
 
   debug-arm64:
     name: Debug APK ARM64
