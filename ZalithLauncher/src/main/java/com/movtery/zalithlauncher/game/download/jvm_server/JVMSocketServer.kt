@@ -41,7 +41,7 @@ private const val TAG = "JVMSocketServer"
 object JVMSocketServer {
     private lateinit var ip: String
     private var port: Int = PROCESS_SERVICE_PORT
-    private var token: String = 
+    private lateinit var token: String
 
     private var scope: CoroutineScope? = null
     private var packet: DatagramPacket? = null
