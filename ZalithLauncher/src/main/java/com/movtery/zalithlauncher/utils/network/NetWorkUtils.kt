@@ -34,6 +34,7 @@ import com.movtery.zalithlauncher.path.TIME_OUT
 import com.movtery.zalithlauncher.path.createRequestBuilder
 import com.movtery.zalithlauncher.ui.theme.showThemed
 import com.movtery.zalithlauncher.utils.copyText
+import com.movtery.zalithlauncher.utils.file.readBytesWithLimit
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.string.isEmptyOrBlank
 import kotlinx.coroutines.CancellationException
@@ -94,9 +95,13 @@ suspend fun downloadFile(
     url: String,
     outputFile: File,
     sha1: String? = null,
-    sizeCallback: (Long) -> Unit = {}
+    sizeCallback: (Long) -> Unit = {},
+    maxBytes: Long = com.movtery.zalithlauncher.game.download.engine.MAX_DOWNLOAD_BYTES
 ): Unit = withTimeout(DOWNLOAD_PER_FILE_TIMEOUT.milliseconds) {
-    DownloadEngine.download(DownloadRequest(listOf(url), outputFile, sha1), sizeCallback = sizeCallback)
+    DownloadEngine.download(
+        DownloadRequest(listOf(upgradeToHttpsUrl(url)), outputFile, sha1, maxBytes = maxBytes),
+        sizeCallback = sizeCallback
+    )
 }
 
 /**
@@ -107,9 +112,13 @@ suspend fun downloadFileFromSources(
     urls: List<String>,
     outputFile: File,
     sha1: String? = null,
-    sizeCallback: (Long) -> Unit = {}
+    sizeCallback: (Long) -> Unit = {},
+    maxBytes: Long = com.movtery.zalithlauncher.game.download.engine.MAX_DOWNLOAD_BYTES
 ): Unit = withTimeout(DOWNLOAD_SOURCES_TIMEOUT.milliseconds) {
-    DownloadEngine.download(DownloadRequest(urls, outputFile, sha1), sizeCallback = sizeCallback)
+    DownloadEngine.download(
+        DownloadRequest(urls.map { upgradeToHttpsUrl(it) }, outputFile, sha1, maxBytes = maxBytes),
+        sizeCallback = sizeCallback
+    )
 }
 
 /**
@@ -184,12 +193,23 @@ suspend fun fetchStringFromUrl(url: String): String = withContext(Dispatchers.IO
                         throw IOException("HTTP ${response.code} - ${response.message}")
                     }
 
-                    response.body.use { it.string() }
+                    // Bounded read: metadata endpoints must not be able to
+                    // exhaust memory with an unbounded body.
+                    response.body.use { body ->
+                        String(
+                            body.byteStream().use { input ->
+                                input.readBytesWithLimit(MAX_HTTP_BODY_BYTES)
+                            },
+                            Charsets.UTF_8
+                        )
+                    }
                 }
             }
         }
     } catch (_: TimeoutCancellationException) {
-        throw TimeoutException("Request timed out after ${TIME_OUT}ms: $url")
+        throw TimeoutException(
+            "Request timed out after ${TIME_OUT}ms: ${redactUrlForLog(url)}"
+        )
     }
 }
 
@@ -213,7 +233,7 @@ suspend fun fetchStringFromUrls(urls: List<String>): String = withContext(Dispat
             break@loop
         }.onFailure { th ->
             if (th is CancellationException || th.isInterruptedIOException()) throw th
-            Logger.debug(TAG, "Source $url failed!", th)
+            Logger.debug(TAG, "Source ${redactUrlForLog(url)} failed!", th)
             lastException = th
         }
     }

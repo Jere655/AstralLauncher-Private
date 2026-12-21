@@ -53,6 +53,7 @@ import com.movtery.zalithlauncher.upgrade.GithubContentApi
 import com.movtery.zalithlauncher.upgrade.RemoteData
 import com.movtery.zalithlauncher.upgrade.TooFrequentOperationException
 import com.movtery.zalithlauncher.utils.logging.Logger
+import com.movtery.zalithlauncher.utils.network.isHttpsUrl
 import com.movtery.zalithlauncher.utils.network.safeBodyAsJson
 import com.movtery.zalithlauncher.utils.network.withRetry
 import com.movtery.zalithlauncher.utils.string.decodeBase64
@@ -62,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -197,7 +199,24 @@ class LauncherUpgradeViewModel: ViewModel() {
                     val api = GLOBAL_CLIENT.get(LATEST_API_URL).safeBodyAsJson<GithubContentApi>()
                     //需要Base64解密
                     val contentString = decodeBase64(api.content)
+                    // Verify the Git blob SHA GitHub reports for this file:
+                    // sha1("blob <len>\0" + content). A mismatch means the
+                    // metadata was substituted in transit or by a mirror.
+                    val contentBytes = contentString.toByteArray(Charsets.UTF_8)
+                    val blobSha = java.security.MessageDigest.getInstance("SHA-1")
+                        .apply {
+                            update("blob ${contentBytes.size}\u0000".toByteArray(Charsets.UTF_8))
+                            update(contentBytes)
+                        }
+                        .digest()
+                        .joinToString("") { "%02x".format(it) }
+                    if (!blobSha.equals(api.sha, ignoreCase = true)) {
+                        throw IOException(
+                            "Update metadata failed GitHub blob SHA verification"
+                        )
+                    }
                     GLOBAL_JSON.decodeFromString(RemoteData.serializer(), contentString)
+                        .also { data -> requireHttpsUpdateLinks(data) }
                 }
             }.getOrElse { e ->
                 if (Locale.getDefault().language == "zh") {
@@ -205,7 +224,13 @@ class LauncherUpgradeViewModel: ViewModel() {
                         Logger.info(TAG, "Check for updates in the Chinese region.")
                         //在中国地区，可能因为无法访问 Github API 导致获取更新信息失败
                         withRetry(logTag = "LauncherUpgrade_Chinese", maxRetries = 2) {
-                            GLOBAL_CLIENT.get(LATEST_API_CHINESE_URL).safeBodyAsJson<RemoteData>()
+                            // Third-party mirror: no signature is available,
+                            // so at minimum every link it proposes must be
+                            // HTTPS. Android still enforces the APK signing
+                            // certificate at install time.
+                            GLOBAL_CLIENT.get(LATEST_API_CHINESE_URL)
+                                .safeBodyAsJson<RemoteData>()
+                                .also { data -> requireHttpsUpdateLinks(data) }
                         }
                     }.getOrElse { e ->
                         Logger.warning(TAG, "Failed to check for launcher upgrade!", e)
@@ -362,5 +387,27 @@ private fun CloudDriveLayout(
                 style = MaterialTheme.typography.labelSmall
             )
         }
+    }
+}
+
+/**
+ * Every download/cloud link proposed by update metadata must be HTTPS,
+ * whichever source (GitHub or mirror) supplied it.
+ */
+private fun requireHttpsUpdateLinks(data: RemoteData) {
+    val links = buildList {
+        data.files.forEach { add(it.uri) }
+        data.defaultCloudDrive?.let { drive ->
+            add(drive.link)
+            drive.links.forEach { add(it.link) }
+        }
+        data.cloudDrives.forEach { drive ->
+            add(drive.link)
+            drive.links.forEach { add(it.link) }
+        }
+    }
+    val insecure = links.firstOrNull { it.isNotBlank() && !isHttpsUrl(it) }
+    if (insecure != null) {
+        throw IOException("Update metadata contains a non-HTTPS link, refusing it")
     }
 }

@@ -25,6 +25,9 @@ import java.io.IOException
  * 一个待下载文件的任务规格。urls 为按优先级排列的候选源列表，
  * 引擎会在失败或受限时自动沿列表换源。
  */
+/** Absolute ceiling for a single downloaded file (8 GiB). */
+const val MAX_DOWNLOAD_BYTES: Long = 8L * 1024 * 1024 * 1024
+
 class DownloadRequest(
     val urls: List<String>,
     val targetFile: File,
@@ -32,10 +35,22 @@ class DownloadRequest(
     /** 已知的文件大小，未知时传 -1；仅用于预分配与进度统计，最终以实际响应为准 */
     val expectedSize: Long = -1L,
     /** 调用方附带的上下文对象，在进度与成功回调中原样带回 */
-    val tag: Any? = null
+    val tag: Any? = null,
+    /**
+     * Hard ceiling for this download. A server declaring or streaming more
+     * than this is rejected, so a hostile mirror cannot fill the storage.
+     * Callers downloading small artefacts (icons, installers) should pass a
+     * much tighter bound.
+     */
+    val maxBytes: Long = MAX_DOWNLOAD_BYTES
 ) {
     init {
         require(urls.isNotEmpty()) { "Download requires at least one url" }
+        require(maxBytes > 0) { "maxBytes must be positive" }
+        require(urls.all {
+            it.startsWith("https://", ignoreCase = true) ||
+                it.startsWith("http://", ignoreCase = true)
+        }) { "Download urls must be HTTP(S)" }
     }
 
     override fun toString(): String = targetFile.name
