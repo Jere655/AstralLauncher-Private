@@ -178,7 +178,7 @@ class AdaptiveSourceSelectionTest {
 
         val mirrorHits = (mirror.dispatcher as OverloadedSource).hits.get()
         //镜像只被首批请求探测过，主机熔断与失败排序让其余文件直达官方源
-        assertTrue("mirror hits should be bounded, got $mirrorHits", mirrorHits in 1..12)
+        assertTrue("mirror hits should stop at the shared circuit-breaker threshold, got $mirrorHits", mirrorHits in 1..HostHealth.TRIP_THRESHOLD)
     }
 
     @Test
