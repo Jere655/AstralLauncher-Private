@@ -537,7 +537,8 @@ object Extractor {
         if (path.isAbsolute) return null
         val normalized = path.normalize()
         if (normalized.startsWith("..")) return null
-        if (normalized.nameCount == 0) return null
+        // Root entries ("./", ".") name the output directory itself.
+        if (normalized.toString().isEmpty() || normalized.toString() == ".") return null
         return normalized
     }
 
