@@ -79,6 +79,9 @@ class BatchDownloaderE2ETest {
             servers += server
         }
 
+    private fun MockWebServer.ipv4Url(path: String): String =
+        url(path).toString().replace("localhost", "127.0.0.1")
+
     @Test
     fun `mixed small files all complete with accurate counters`() = runBlocking {
         workDir = Files.createTempDirectory("batch-e2e").toFile()
@@ -87,7 +90,7 @@ class BatchDownloaderE2ETest {
 
         val requests = (0 until 24).map { index ->
             DownloadRequest(
-                urls = listOf(primary.url("/$index").toString(), mirror.url("/$index").toString()),
+                urls = listOf(primary.ipv4Url("/$index"), mirror.ipv4Url("/$index")),
                 targetFile = File(workDir, "file-$index.bin"),
                 sha1 = null,
                 expectedSize = StaticSource.payloadFor(index).size.toLong(),

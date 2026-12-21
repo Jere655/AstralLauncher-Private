@@ -96,6 +96,18 @@ class PlayerSkin(
                     super.onPageFinished(view, url)
                     onPageFinished()
                 }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    webview = null
+                    if (view != null && view.isAttachedToWindow) {
+                        view.removeAllViews()
+                        view.destroy()
+                    }
+                    return true
+                }
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {

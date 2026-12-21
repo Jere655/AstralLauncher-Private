@@ -110,6 +110,9 @@ class StallRecoveryTest {
             servers += server
         }
 
+    private fun MockWebServer.ipv4Url(path: String): String =
+        url(path).toString().replace("localhost", "127.0.0.1")
+
     /** 读超时 1s、正文停摆 1.5s 的固定台架：一定在正文阶段触发读超时 */
     private fun stallingClient(protocols: List<Protocol>): OkHttpClient =
         OkHttpClient.Builder()
@@ -126,7 +129,7 @@ class StallRecoveryTest {
         val server = startServer(StallingSource(stallMs = 1500))
         val target = File(newWorkDir(), "one.bin")
         val request = DownloadRequest(
-            urls = listOf(server.url("/one").toString()),
+            urls = listOf(server.ipv4Url("/one")),
             targetFile = target,
             expectedSize = payloadFor(1).size.toLong()
         )
@@ -160,7 +163,7 @@ class StallRecoveryTest {
         val server = startServer(StallingSource(stallMs = 1500))
         val target = File(newWorkDir(), "two.bin")
         val request = DownloadRequest(
-            urls = listOf(server.url("/two").toString()),
+            urls = listOf(server.ipv4Url("/two")),
             targetFile = target,
             expectedSize = payloadFor(2).size.toLong()
         )
@@ -197,7 +200,7 @@ class StallRecoveryTest {
 
         val requests = (0 until fileCount).map { index ->
             DownloadRequest(
-                urls = listOf(official.url("/$index").toString(), mirror.url("/$index").toString()),
+                urls = listOf(official.ipv4Url("/$index"), mirror.ipv4Url("/$index")),
                 targetFile = File(workDir, "f-$index.bin"),
                 expectedSize = payloadFor(index).size.toLong()
             )

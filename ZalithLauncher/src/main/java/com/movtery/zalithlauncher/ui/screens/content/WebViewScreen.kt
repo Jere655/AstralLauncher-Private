@@ -157,6 +157,19 @@ fun WebViewScreen(
                                     webUrl = url ?: ""
                                     isWebLoading = true
                                 }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: android.webkit.RenderProcessGoneDetail?
+                                ): Boolean {
+                                    isWebLoading = false
+                                    webViewHolder.value = null
+                                    if (view != null && view.isAttachedToWindow) {
+                                        view.removeAllViews()
+                                        view.destroy()
+                                    }
+                                    return true
+                                }
                             }
 
                             settings.javaScriptEnabled = true
