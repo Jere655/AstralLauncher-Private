@@ -297,7 +297,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     private void disconnectGattSafely() {
         try {
             if (mGatt != null) {
-                disconnectGattSafely();
+                mGatt.disconnect();
             }
         } catch (SecurityException e) {
             Log.w(TAG, "Bluetooth permission not granted while disconnecting controller", e);
@@ -307,7 +307,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     void reconnect() {
 
         if (getConnectionState() != BluetoothProfile.STATE_CONNECTED) {
-            mGatt.disconnect();
+            disconnectGattSafely();
             mGatt = connectGatt();
         }
 
@@ -329,7 +329,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                     // to try to recover.
                     Log.v(TAG, "Chromebook: We are in a very bad state; the controller shows as connected in the underlying Bluetooth layer, but we never received a callback.  Forcing a reconnect.");
                     mIsReconnecting = true;
-                    mGatt.disconnect();
+                    disconnectGattSafely();
                     mGatt = connectGatt(false);
                     break;
                 }
@@ -341,7 +341,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                     else {
                         Log.v(TAG, "Chromebook: We are connected to a controller, but never discovered services.  Trying to recover.");
                         mIsReconnecting = true;
-                        mGatt.disconnect();
+                        disconnectGattSafely();
                         mGatt = connectGatt(false);
                         break;
                     }
@@ -356,7 +356,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                 Log.v(TAG, "Chromebook: We have either been disconnected, or the Chromebook BtGatt.ContextMap bug has bitten us.  Attempting a disconnect/reconnect, but we may not be able to recover.");
 
                 mIsReconnecting = true;
-                mGatt.disconnect();
+                disconnectGattSafely();
                 mGatt = connectGatt(false);
                 break;
 
@@ -453,7 +453,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             Log.e(TAG, "Chromebook: Discovered services were empty; this almost certainly means the BtGatt.ContextMap bug has bitten us.");
             mIsConnected = false;
             mIsReconnecting = true;
-            mGatt.disconnect();
+            disconnectGattSafely();
             mGatt = connectGatt(false);
         }
 
