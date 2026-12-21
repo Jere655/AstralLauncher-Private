@@ -23,6 +23,8 @@ import com.movtery.zalithlauncher.game.versioninfo.models.GameManifest
 import com.movtery.zalithlauncher.game.versioninfo.models.OperatingSystem
 import com.movtery.zalithlauncher.utils.GSON
 import com.movtery.zalithlauncher.utils.file.compareSHA1
+import java.io.IOException
+import java.security.MessageDigest
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.network.fetchStringFromUrls
 import com.movtery.zalithlauncher.utils.network.withRetry
@@ -61,6 +63,22 @@ suspend fun <T> downloadAndParseJson(
                 Logger.error(TAG, "Downloaded string is empty, aborting.")
                 throw IllegalStateException("Downloaded string is empty.")
             }
+            // Verify before the content touches disk or is parsed: this JSON
+            // decides which URLs and hashes are trusted for every library
+            // and asset that follows, so a compromised mirror must not be
+            // able to substitute it. A missing expected hash is only
+            // acceptable over HTTPS (enforced in fetchStringFromUrls).
+            if (!expectedSHA.isNullOrBlank()) {
+                val actual = MessageDigest.getInstance("SHA-1")
+                    .digest(string.toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expectedSHA, ignoreCase = true)) {
+                    throw IOException(
+                        "Downloaded JSON failed SHA-1 verification " +
+                            "(expected $expectedSHA, got $actual), refusing to use it"
+                    )
+                }
+            }
             targetFile.writeText(string)
             string
         }
@@ -84,10 +102,24 @@ suspend fun <T> downloadAndParseJson(
 }
 
 fun artifactToPath(library: GameManifest.Library): String? {
-    library.downloads?.artifact?.path?.let { return it }
+    library.downloads?.artifact?.path?.let { path ->
+        // Remote manifest path: reject anything that is not a plain
+        // relative path. The caller additionally confines it with
+        // resolveInside() before writing.
+        val segments = path.replace('\\', '/').split('/')
+        if (path.isBlank() || path.startsWith("/") || path.startsWith("\\") ||
+            segments.any { it == ".." || it.contains(':') }
+        ) {
+            Logger.error(TAG, "Rejecting unsafe library artifact path: $path")
+            return null
+        }
+        return path
+    }
 
     val libInfos = library.name.split(":")
-    if (libInfos.size < 3) {
+    if (libInfos.size < 3 ||
+        libInfos.any { it.isBlank() || it.contains('/') || it.contains('\\') || it == ".." }
+    ) {
         Logger.error(TAG, "Invalid library name format: ${library.name}")
         return null
     }

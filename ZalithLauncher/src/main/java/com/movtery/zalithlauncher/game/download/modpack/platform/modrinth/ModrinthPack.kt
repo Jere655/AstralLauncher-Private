@@ -28,6 +28,7 @@ import com.movtery.zalithlauncher.game.download.modpack.install.ModPackInfoTask
 import com.movtery.zalithlauncher.game.download.modpack.platform.PackPlatform
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.utils.file.copyDirectoryContents
+import com.movtery.zalithlauncher.utils.file.resolveInside
 import java.io.File
 
 /**
@@ -54,7 +55,8 @@ class ModrinthPack(
             //客户端不支持
             if (manifestFile.env?.client == "unsupported") return@mapNotNull null
             ModFile(
-                outputFile = File(targetFolder, manifestFile.path),
+                // Manifest paths are remote-controlled: confine to the pack folder.
+                outputFile = resolveInside(targetFolder, manifestFile.path),
                 downloadUrls = manifestFile.downloads.mapMCIMMirrorUrls(),
                 sha1 = manifestFile.hashes.sha1
             )
@@ -96,7 +98,7 @@ class ModrinthPack(
             targetFolder = versionFolder,
             extractFiles = { internalPath, outputDir ->
                 val sourceDir = internalPath.takeIf { it.isNotBlank() }
-                    ?.let { File(root, it) }
+                    ?.let { resolveInside(root, it) }
                     ?: root
                 if (sourceDir.exists()) {
                     //提取文件

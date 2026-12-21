@@ -61,6 +61,8 @@ import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.ui.AndroidStringText
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.utils.file.copyDirectoryContents
+import com.movtery.zalithlauncher.utils.file.requireSafeFileName
+import com.movtery.zalithlauncher.utils.file.resolveInside
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.network.downloadFileFromSources
 import com.movtery.zalithlauncher.utils.network.withSpeedReport
@@ -448,6 +450,10 @@ class GameInstaller(
                         ) { report ->
                             downloadFileFromSources(
                                 urls = urls,
+                                // The manifest SHA was available but not
+                                // passed: verify the vanilla jar like every
+                                // other client download.
+                                sha1 = client.sha1,
                                 outputFile = tempJarFile,
                                 sizeCallback = { downloaded ->
                                     sizeConfig.downloadedSize += downloaded
@@ -960,7 +966,9 @@ class GameInstaller(
                 downloadFileFromSources(
                     urls = modVersion.file.url.mapMCIMMirrorUrls(),
                     sha1 = modVersion.file.hashes.sha1,
-                    outputFile = File(tempModsDir, modVersion.file.fileName),
+                    outputFile = resolveInside(
+                        tempModsDir, requireSafeFileName(modVersion.file.fileName)
+                    ),
                     sizeCallback = report
                 )
             }
@@ -1026,7 +1034,9 @@ class GameInstaller(
             tempModsDir.listFiles()?.let {
                 val targetModsDir = VersionFolders.MOD.getDir(targetClientDir)
                 it.forEach { modFile ->
-                    val targetMod = File(targetModsDir, modFile.name)
+                    val targetMod = resolveInside(
+                        targetModsDir, requireSafeFileName(modFile.name)
+                    )
                     if (!targetMod.exists()) {
                         //如果已经安装了，那就不覆盖
                         //用户可能是覆盖安装，所以检查这个很有必要
