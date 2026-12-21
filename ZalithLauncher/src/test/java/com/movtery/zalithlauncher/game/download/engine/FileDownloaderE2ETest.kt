@@ -34,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import okhttp3.OkHttpClient
 import java.io.File
+import java.net.InetAddress
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Random
@@ -157,7 +158,7 @@ class FileDownloaderE2ETest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
-            server.start()
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
 

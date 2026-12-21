@@ -38,6 +38,7 @@ import java.security.MessageDigest
 import java.util.Random
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.net.InetAddress
 
 /** 镜像过载形态之一：建连正常但快速返回 5xx */
 private class OverloadedSource(private val code: Int) : Dispatcher() {
@@ -137,7 +138,7 @@ class AdaptiveSourceSelectionTest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
-            server.start()
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
 

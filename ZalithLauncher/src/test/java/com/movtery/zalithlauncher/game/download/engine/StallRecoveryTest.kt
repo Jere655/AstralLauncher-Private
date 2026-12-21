@@ -35,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.nio.file.Files
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
@@ -105,7 +106,7 @@ class StallRecoveryTest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
-            server.start()
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
 
