@@ -21,6 +21,7 @@ package com.movtery.zalithlauncher.ui.screens.content
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -52,6 +53,8 @@ import com.movtery.zalithlauncher.ui.components.MarqueeText
 import com.movtery.zalithlauncher.ui.screens.NormalNavKey
 import com.movtery.zalithlauncher.ui.screens.TitledNavKey
 import com.movtery.zalithlauncher.ui.screens.navigateTo
+import com.movtery.zalithlauncher.utils.network.isHttpsUrl
+import com.movtery.zalithlauncher.utils.network.upgradeToHttpsUrl
 import com.movtery.zalithlauncher.utils.string.isNotEmptyOrBlank
 import com.movtery.zalithlauncher.viewmodel.EventViewModel
 import com.movtery.zalithlauncher.viewmodel.ScreenBackStackViewModel
@@ -132,6 +135,17 @@ fun WebViewScreen(
                     factory = {
                         WebView(context).apply {
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    // Only HTTPS pages may load in-app;
+                                    // file/content/intent schemes and
+                                    // cleartext navigations are refused.
+                                    val target = request?.url?.toString() ?: return true
+                                    return !isHttpsUrl(target)
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     super.onPageFinished(view, url)
                                     webUrl = url ?: ""
@@ -147,7 +161,22 @@ fun WebViewScreen(
 
                             settings.javaScriptEnabled = true
                             settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                            loadUrl(key.url)
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
+                            @Suppress("DEPRECATION")
+                            settings.allowFileAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
+                            settings.allowUniversalAccessFromFileURLs = false
+                            settings.domStorageEnabled = false
+                            settings.mixedContentMode =
+                                WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.safeBrowsingEnabled = true
+                            // Initial URL is caller-supplied: upgrade
+                            // cleartext to HTTPS, refuse anything else.
+                            val initialUrl = runCatching {
+                                upgradeToHttpsUrl(key.url)
+                            }.getOrDefault("about:blank")
+                            loadUrl(initialUrl)
                             webViewHolder.value = this
                         }
                     },

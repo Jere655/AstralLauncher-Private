@@ -173,10 +173,13 @@ suspend fun startJvmServiceAndWaitExit(
         ProcessLogTailer(LATEST_PROCESS_LOG_FILE, it).launch(this)
     }
 
+    // Per-run token authenticating the exit-code datagram (loopback UDP
+    // is reachable by other local apps).
+    val exitToken = JvmExitCode.newToken()
     try {
         // 先起接收端再拉起服务
         // JVM 秒退时退出码不会因 socket 尚未绑定而丢失
-        JVMSocketServer.start { receiveMsg ->
+        JVMSocketServer.start(exitToken) { receiveMsg ->
             Logger.info(TAG, "receive msg: $receiveMsg, stopping server...")
             if (!doneSignal.isCompleted) {
                 doneSignal.complete(Unit)
@@ -190,6 +193,7 @@ suspend fun startJvmServiceAndWaitExit(
                 startJvmService(
                     context = GlobalContext,
                     jvmArgs = jvmArgs,
+                    exitToken = exitToken,
                     userHome = userHome,
                     jreName = jreName,
                     postSummary = postSummary,

@@ -33,6 +33,7 @@ import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.ui.activities.runJar
 import com.movtery.zalithlauncher.ui.theme.showThemed
+import com.movtery.zalithlauncher.utils.file.copyToWithLimit
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.string.getMessageOrToString
 import com.movtery.zalithlauncher.utils.string.splitPreservingQuotes
@@ -119,7 +120,8 @@ fun executeJarWithUri(activity: Activity, uri: Uri, jreName: String? = null) {
         val cacheFile = File(PathManager.DIR_CACHE, "temp-jar.jar")
         activity.contentResolver.openInputStream(uri)?.use { contentStream ->
             FileOutputStream(cacheFile).use { fileOutputStream ->
-                contentStream.copyTo(fileOutputStream)
+                // A picked/shared jar must not fill the cache unbounded.
+                contentStream.copyToWithLimit(fileOutputStream, 512L * 1024 * 1024)
             }
             runJar(activity, cacheFile, jreName, null)
         } ?: throw IOException("Failed to open content stream")
