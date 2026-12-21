@@ -30,6 +30,7 @@ import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.utils.isInGreaterChina
 import com.movtery.zalithlauncher.utils.logging.Logger
+import com.movtery.zalithlauncher.utils.security.SecretStore
 import com.movtery.zalithlauncher.utils.network.isNetworkAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,7 +101,7 @@ object AccountsManager {
     }
 
     private suspend fun suspendReloadAccounts() {
-        val loadedAccounts = accountDao.getAllAccounts()
+        val loadedAccounts = accountDao.getAllAccounts().map { decryptSecrets(it) }
         _accounts.clear()
         _accounts.addAll(loadedAccounts)
 
@@ -265,7 +266,9 @@ object AccountsManager {
      */
     suspend fun suspendSaveAccount(account: Account) {
         runCatching {
-            accountDao.saveAccount(account)
+            // Secrets are encrypted in the database copy only; the
+            // in-memory account stays usable for the current session.
+            accountDao.saveAccount(encryptSecrets(account))
             Logger.info(TAG, "Saved account: ${account.username}")
             //同时设置当前账号
             setCurrentAccountInternal(account)
@@ -336,5 +339,29 @@ object AccountsManager {
      */
     fun isAuthServerExists(baseUrl: String): Boolean {
         return baseUrl.isNotEmpty() && _authServers.any { it.baseUrl == baseUrl }
+    }
+
+    private fun encryptSecrets(account: Account): Account = account.copy(
+        accessToken = SecretStore.encrypt(account.accessToken) ?: account.accessToken,
+        refreshToken = SecretStore.encrypt(account.refreshToken) ?: account.refreshToken,
+        clientToken = SecretStore.encrypt(account.clientToken) ?: account.clientToken,
+        otherPassword = SecretStore.encrypt(account.otherPassword)
+    )
+
+    private fun decryptSecrets(account: Account): Account {
+        fun decryptField(value: String?): String? =
+            runCatching { SecretStore.decrypt(value) }
+                .onFailure { e ->
+                    // Lost/invalidated Keystore key or corrupted value:
+                    // force a fresh login instead of crashing on load.
+                    Logger.error(TAG, "Could not decrypt stored account secret", e)
+                }
+                .getOrNull()
+        return account.copy(
+            accessToken = decryptField(account.accessToken) ?: "0",
+            refreshToken = decryptField(account.refreshToken) ?: "0",
+            clientToken = decryptField(account.clientToken) ?: "0",
+            otherPassword = decryptField(account.otherPassword)
+        )
     }
 }

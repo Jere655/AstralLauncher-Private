@@ -77,7 +77,10 @@ import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "MicrosoftAuth"
 
-private val SCOPES = listOf("XboxLive.signin", "offline_access", "openid", "profile", "email")
+// Least privilege: Xbox sign-in plus a refresh token. The previous
+// openid/profile/email scopes requested identity data the launcher
+// never uses.
+private val SCOPES = listOf("XboxLive.signin", "offline_access")
 private const val TENANT = "/consumers"
 
 /**
