@@ -7,6 +7,8 @@ package org.libsdl.app;
 
 import androidx.annotation.Keep;
 
+import android.Manifest;
+
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -409,6 +411,11 @@ public class HIDDeviceManager {
         }
 
         // Get our bonded devices.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Bluetooth connect permission is not granted; skipping bonded controller discovery");
+            return;
+        }
         try {
             for (BluetoothDevice device : btAdapter.getBondedDevices()) {
                 Log.d(TAG, "Bluetooth device available: " + device);
@@ -458,6 +465,11 @@ public class HIDDeviceManager {
     // connected devices and attempting to add controllers as things change.
     void chromebookConnectionHandler() {
         if (!mIsChromebook) {
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             return;
         }
 
@@ -539,6 +551,11 @@ public class HIDDeviceManager {
     boolean isSteamController(BluetoothDevice bluetoothDevice) {
         // Sanity check.  If you pass in a null device, by definition it is never a Steam Controller.
         if (bluetoothDevice == null) {
+            return false;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (mContext == null || mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)) {
             return false;
         }
 
