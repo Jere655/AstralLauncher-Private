@@ -656,13 +656,6 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                         Log.w(TAG, "Bluetooth permission not granted while disconnecting after service discovery", e);
                     }
                 }
-                /* removed guarded disconnect */
-                if (false) {
-                    gatt.disconnect();
-                } catch (SecurityException e) {
-                    Log.w(TAG, "Bluetooth permission not granted while disconnecting after service discovery", e);
-                    }
-                }
                 mGatt = connectGatt(false);
             } else {
                 if (getProductId() == TRITON_BLE_PID) {
