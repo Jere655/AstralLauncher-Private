@@ -39,10 +39,12 @@ const val SERVICE_JRE_NAME = "service.jre.name"
 const val SERVICE_USER_HOME = "service.user.home"
 const val SERVICE_POST_SUMMARY = "service.post.summary"
 const val SERVICE_POST_PROGRESS = "service.post.progress"
+const val SERVICE_EXIT_TOKEN = "service.exit.token"
 
 fun startJvmService(
     context: Context,
     jvmArgs: String,
+    exitToken: String,
     jreName: String? = null,
     userHome: String? = null,
     postSummary: String? = null,
@@ -50,6 +52,7 @@ fun startJvmService(
 ) {
     val bundle = Bundle().apply {
         putString(SERVICE_JVM_ARGS, jvmArgs)
+        putString(SERVICE_EXIT_TOKEN, exitToken)
         putString(SERVICE_JRE_NAME, jreName)
         putString(SERVICE_USER_HOME, userHome)
         putString(SERVICE_POST_SUMMARY, postSummary)

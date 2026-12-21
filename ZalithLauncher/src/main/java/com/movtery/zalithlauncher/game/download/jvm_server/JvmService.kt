@@ -62,6 +62,7 @@ class JvmService : Service() {
         }
 
         val jvmArgs = intent.extras?.getString(SERVICE_JVM_ARGS) ?: error("The JVM parameters must be set.")
+        val exitToken = intent.extras?.getString(SERVICE_EXIT_TOKEN).orEmpty()
         val jreName = intent.extras?.getString(SERVICE_JRE_NAME)
         val userHome = intent.extras?.getString(SERVICE_USER_HOME)
         val postSummary = intent.extras?.getString(SERVICE_POST_SUMMARY)
@@ -87,7 +88,7 @@ class JvmService : Service() {
                     //移除前台通知再停止服务，让系统知道这是正常关闭
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     //必须同步发送退出码
-                    sendCode(code)
+                    sendCode(exitToken, code)
                     stopSelf()
                 }
             )
@@ -96,11 +97,11 @@ class JvmService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun sendCode(code: Int) {
+    private fun sendCode(exitToken: String, code: Int) {
         try {
             DatagramSocket().use { socket ->
                 socket.connect(InetSocketAddress("127.0.0.1", PROCESS_SERVICE_PORT))
-                val data = (code.toString() + "").toByteArray()
+                val data = JvmExitCode.encode(exitToken, code).toByteArray()
                 val packet = DatagramPacket(data, data.size)
                 socket.send(packet)
                 Logger.info(TAG, "Send code $code to 127.0.0.1:$PROCESS_SERVICE_PORT")
