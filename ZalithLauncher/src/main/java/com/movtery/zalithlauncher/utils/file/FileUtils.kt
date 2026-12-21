@@ -344,7 +344,7 @@ private suspend fun <T : ZipEntryBase> extractZipEntries(
             if (!name.startsWith(prefix)) continue
 
             val relative = name.removePrefix(prefix)
-            if (relative.isEmpty()) continue
+            if (relative.isEmpty() || isArchiveRootEntry(relative)) continue
 
             if (++entryCount > MAX_ARCHIVE_ENTRIES) {
                 throw IOException("Archive has too many entries")
@@ -469,7 +469,9 @@ suspend fun copyDirectoryContents(
             ensureActive()
             if (java.nio.file.Files.isSymbolicLink(file.toPath())) return@forEach
             val relative = file.relativeTo(normalizedFrom).path
-            val targetPath = resolveInside(normalizedTo, relative)
+            // The walk includes the source root itself (relative == "").
+            val targetPath = if (relative.isEmpty()) normalizedTo
+                else resolveInside(normalizedTo, relative)
             if (file.isDirectory) {
                 targetPath.mkdirs()
             } else {

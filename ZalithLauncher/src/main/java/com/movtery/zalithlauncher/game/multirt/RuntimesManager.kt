@@ -28,6 +28,7 @@ import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_TOTAL_BYTES
 import com.movtery.zalithlauncher.utils.file.child
 import com.movtery.zalithlauncher.utils.file.copyToWithLimit
 import com.movtery.zalithlauncher.utils.file.ensureDirectory
+import com.movtery.zalithlauncher.utils.file.isArchiveRootEntry
 import com.movtery.zalithlauncher.utils.file.ensureParentDirectory
 import com.movtery.zalithlauncher.utils.file.requireSafeFileName
 import com.movtery.zalithlauncher.utils.file.resolveInside
@@ -312,6 +313,9 @@ object RuntimesManager {
                     throw IOException("Runtime archive has too many entries")
                 }
                 val tarEntryName = tarEntry.name
+                // Tarballs commonly contain a "./" root entry: no content,
+                // skip it instead of failing the whole import.
+                if (isArchiveRootEntry(tarEntryName)) return@forEach
                 updateProgress(R.string.generic_unpacking, arrayOf(tarEntryName))
 
                 // Tar Slip protection: entry names are attacker-controlled.

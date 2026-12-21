@@ -90,6 +90,16 @@ class SafePathsTest {
     }
 
     @Test
+    fun `archive root entries are recognised for skipping`() {
+        for (root in listOf("", ".", "./", "././", "\\")) {
+            assertTrue("expected root entry: '$root'", isArchiveRootEntry(root))
+        }
+        for (real in listOf("lib", "./lib", "../evil", "a/b.jar")) {
+            assertFalse("not a root entry: '$real'", isArchiveRootEntry(real))
+        }
+    }
+
+    @Test
     fun `safe file names are single segments only`() {
         assertEquals("example.jar", requireSafeFileName("example.jar"))
         for (bad in listOf("../evil.jar", "a/b.jar", "a\\b.jar", "..", ".", "", "C:evil")) {
