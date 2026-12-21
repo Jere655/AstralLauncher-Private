@@ -106,9 +106,16 @@ class FileDownloader(
         // When the expected size is known, allow modest manifest drift but
         // never an unbounded stream; otherwise use the request ceiling.
         val effectiveMaxBytes = if (request.expectedSize > 0) {
+            // Overflow-safe: a hostile manifest could declare a size near
+            // Long.MAX_VALUE; the request ceiling bounds it regardless.
+            val doubled = if (request.expectedSize > Long.MAX_VALUE / 2) {
+                Long.MAX_VALUE
+            } else {
+                request.expectedSize * 2
+            }
             minOf(
                 request.maxBytes,
-                maxOf(request.expectedSize * 2, request.expectedSize + 16L * 1024 * 1024)
+                maxOf(doubled, request.expectedSize + 16L * 1024 * 1024)
             )
         } else {
             request.maxBytes
