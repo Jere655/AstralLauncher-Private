@@ -781,28 +781,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         super.onDestroy();
     }
 
-    // Back navigation is handled by the hosting activity through
-    // OnBackPressedDispatcher (predictive back); SDLActivity is never run as
-    // an activity itself, so it must not override onBackPressed(), which is
-    // no longer called for back gestures on modern Android.
-    private void handleBackPressed() {
-        // Check if we want to block the back button in case of mouse right click.
-        //
-        // If we do, the normal hardware back button will no longer work and people have to use home,
-        // but the mouse right click will work.
-        //
-        boolean trapBack = SDLActivity.nativeGetHintBoolean("SDL_ANDROID_TRAP_BACK_BUTTON", false);
-        if (trapBack) {
-            // Exit and let the mouse handler handle this button (if appropriate)
-            return;
-        }
-
-        // Default system back button behavior.
-        if (!isFinishing()) {
-            finish();
-        }
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
@@ -841,9 +819,14 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         }
     }
 
-    // Called by JNI from SDL.
+    // Called by JNI from SDL, on a native thread: back navigation must be
+    // dispatched on the hosting activity's UI thread (predictive back goes
+    // through its OnBackPressedDispatcher).
     public static void manualBackButton() {
-        mSingleton.handleBackPressed();
+        Activity activity = mSingleton;
+        if (activity != null) {
+            activity.runOnUiThread(activity::onBackPressed);
+        }
     }
 
     // Used to get us onto the activity's main thread

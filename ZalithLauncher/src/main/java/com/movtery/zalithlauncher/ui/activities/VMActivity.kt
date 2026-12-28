@@ -753,7 +753,11 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         withHandler { mIsSurfaceDestroyed = false }
         lifecycleScope.launch(Dispatchers.Default) {
             val screenSize = vmViewModel.screenSizeBridge.awaitData()
-            val currentSize = refreshWindowSize(screenSize = screenSize)
+            // refreshWindowSize touches the game surface (a View), so it
+            // must run on the main thread, not on Dispatchers.Default.
+            val currentSize = withContext(Dispatchers.Main) {
+                refreshWindowSize(screenSize = screenSize)
+            }
             withHandler {
                 execute(
                     surface = Surface(surface),
@@ -805,7 +809,11 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         withHandler { mIsSurfaceDestroyed = false }
         lifecycleScope.launch(Dispatchers.Default) {
             val screenSize = vmViewModel.screenSizeBridge.awaitData()
-            val currentSize = refreshWindowSize(screenSize = screenSize)
+            // refreshWindowSize touches the game surface (a View), so it
+            // must run on the main thread, not on Dispatchers.Default.
+            val currentSize = withContext(Dispatchers.Main) {
+                refreshWindowSize(screenSize = screenSize)
+            }
             withHandler {
                 execute(
                     surface = surface,
