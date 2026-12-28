@@ -781,8 +781,11 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         super.onDestroy();
     }
 
-    @Override
-    public void onBackPressed() {
+    // Back navigation is handled by the hosting activity through
+    // OnBackPressedDispatcher (predictive back); SDLActivity is never run as
+    // an activity itself, so it must not override onBackPressed(), which is
+    // no longer called for back gestures on modern Android.
+    private void handleBackPressed() {
         // Check if we want to block the back button in case of mouse right click.
         //
         // If we do, the normal hardware back button will no longer work and people have to use home,
@@ -796,7 +799,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
         // Default system back button behavior.
         if (!isFinishing()) {
-            super.onBackPressed();
+            finish();
         }
     }
 
@@ -840,7 +843,7 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
     // Called by JNI from SDL.
     public static void manualBackButton() {
-        mSingleton.onBackPressed();
+        mSingleton.handleBackPressed();
     }
 
     // Used to get us onto the activity's main thread
@@ -857,7 +860,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
     // Used to access the system back behavior.
     public void superOnBackPressed() {
-        super.onBackPressed();
+        if (!isFinishing()) {
+            finish();
+        }
     }
 
     @Override

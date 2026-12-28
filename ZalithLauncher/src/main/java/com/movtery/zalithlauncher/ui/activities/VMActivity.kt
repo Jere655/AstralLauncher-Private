@@ -653,7 +653,11 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         }
     }
 
-    @SuppressLint("RestrictedApi")
+    // GestureBackNavigation: the KEYCODE_BACK check below is not back
+    // navigation (that goes through onBackPressedDispatcher above); it only
+    // intercepts systems that report a mouse right click as KEYCODE_BACK
+    // from a mouse source, which predictive back never generates.
+    @SuppressLint("RestrictedApi", "GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!vmViewModel.keyHandle) return super.dispatchKeyEvent(event)
 
