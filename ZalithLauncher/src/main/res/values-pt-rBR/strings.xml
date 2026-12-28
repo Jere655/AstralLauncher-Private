@@ -1406,4 +1406,13 @@
     <string name="favorites_item_unavailable">Indisponível</string>
     <string name="favorites_sort_follow_time">Tempo de acompanhamento</string>
     <string name="favorites_sort_title">Nome do Projeto</string>
+    <string name="download_category_server_plugins">Plugins de servidor</string>
+    <string name="home_add_version_card">Adicionar cartão à tela inicial</string>
+    <string name="home_version_card_deleted">Versão apagada</string>
+    <string name="home_version_card_inaccessible">Diretório do jogo inacessível</string>
+    <string name="versions_manage_import_offline">Importar arquivo offline</string>
+    <string name="versions_manage_offline_import_completed">Foram importadas %1$d versão(ões) e %2$d arquivo(s).</string>
+    <string name="versions_manage_offline_import_incomplete">Arquivo importado com dependências faltantes</string>
+    <string name="versions_manage_offline_imported_versions">Versões importadas</string>
+    <string name="versions_manage_offline_missing_dependencies">Dependências locais ausentes ou inválidas</string>
 </resources>
