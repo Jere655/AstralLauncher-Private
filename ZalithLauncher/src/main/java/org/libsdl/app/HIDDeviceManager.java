@@ -9,6 +9,7 @@ import androidx.annotation.Keep;
 
 import android.Manifest;
 
+import android.app.Activity;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -383,6 +384,12 @@ public class HIDDeviceManager {
         if (Build.VERSION.SDK_INT >= 31 /* Android 12  */ &&
             mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH_CONNECT, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
             Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH_CONNECT");
+            // Ask for the runtime permission so Bluetooth controllers can be
+            // used on the next initialization once the user grants it.
+            if (mContext instanceof Activity) {
+                ((Activity) mContext).requestPermissions(
+                        new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, 0xB1E);
+            }
             return;
         }
 
@@ -554,8 +561,11 @@ public class HIDDeviceManager {
             return false;
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mContext == null) {
+            return false;
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                (mContext == null || mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)) {
+                mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             return false;
         }
 
