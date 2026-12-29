@@ -27,6 +27,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"/>
+    <!-- Bluetooth HID (Steam Controller over BLE): legacy permission up to
+         Android 11, runtime BLUETOOTH_CONNECT from Android 12. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <application
         android:name=".ZLApplication"
@@ -36,7 +41,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="${launcher_name}"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@style/AppTheme.ZalithLauncher"
+        android:theme="@style/AppTheme.AstralLauncher"
         android:appCategory="game"
         android:supportsRtl="true"
         android:isGame="true"

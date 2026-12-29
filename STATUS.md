@@ -1,4 +1,4 @@
-# STATUS - AstralLauncher / ZalithLauncher2-Source
+# STATUS - Astral Launcher
 
 ## Repository verified
 
@@ -12,8 +12,8 @@
 
 ## Verified build and tests
 
-- `./gradlew :ZalithLauncher:testDebugUnitTest` -> successful (`BUILD SUCCESSFUL`)
-- `./gradlew :ZalithLauncher:assembleDebug` -> successful
+- `./gradlew :AstralLauncher:testDebugUnitTest` -> successful (`BUILD SUCCESSFUL`)
+- `./gradlew :AstralLauncher:assembleDebug` -> successful
 
 Evidence:
 - Gradle exit code 0 for both commands.
@@ -31,7 +31,7 @@ Evidence:
 
 ## Release build blocker (confirmed)
 
-- `./gradlew :ZalithLauncher:assembleRelease` fails with:
+- `./gradlew :AstralLauncher:assembleRelease` fails with:
   - `Failed to read key movtery_zalith from store .../ZalithLauncher/zalith_launcher.jks`
   - `keystore password was incorrect`
   - `javax.crypto.BadPaddingException: Given final block not properly padded`
@@ -338,13 +338,13 @@ These probes verify API routing, not UI interaction on a physical device. No And
 - `debug`: application ID `com.movtery.zalithlauncher.v2.debug`, version `2.5.3-debug`, code `200040`, debug signing, four ABI packages in the universal build, not a Play release.
 - `release` universal: application ID `com.movtery.zalithlauncher.v2`, version `2.5.3`, code `200040`, release signing configuration, four ABI packages.
 - `release` ABI variants: use `-Darch=arm64`, `-Darch=arm`, `-Darch=x86`, or `-Darch=x86_64`.
-- APK generation: `./gradlew :ZalithLauncher:assembleRelease -Darch=all`
-- AAB generation: `./gradlew :ZalithLauncher:bundleRelease -Darch=all`
+- APK generation: `./gradlew :AstralLauncher:assembleRelease -Darch=all`
+- AAB generation: `./gradlew :AstralLauncher:bundleRelease -Darch=all`
 - Per-ABI APK examples:
-  - `./gradlew :ZalithLauncher:assembleRelease -Darch=arm64`
-  - `./gradlew :ZalithLauncher:assembleRelease -Darch=arm`
-  - `./gradlew :ZalithLauncher:assembleRelease -Darch=x86`
-  - `./gradlew :ZalithLauncher:assembleRelease -Darch=x86_64`
+  - `./gradlew :AstralLauncher:assembleRelease -Darch=arm64`
+  - `./gradlew :AstralLauncher:assembleRelease -Darch=arm`
+  - `./gradlew :AstralLauncher:assembleRelease -Darch=x86`
+  - `./gradlew :AstralLauncher:assembleRelease -Darch=x86_64`
 - No Release APK or AAB output exists in the current build outputs.
 
 ### Signing final status

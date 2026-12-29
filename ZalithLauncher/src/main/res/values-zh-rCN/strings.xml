@@ -377,6 +377,8 @@
     <string name="download_assets_features_models">模型</string>
     <!--  导入整合包  -->
     <string name="import_modpack">导入整合包</string>
+    <string name="external_import_confirm_message_modpack">另一个应用，或你打开的文件，请求导入此整合包。仅当你信任此文件时才继续。</string>
+    <string name="external_import_confirm_message_controls">另一个应用，或你打开的文件，请求导入此控制布局。仅当你信任此文件时才继续。</string>
     <string name="import_modpack_tip">您可以自行导入本地的整合包文件，启动器目前支持这些整合包格式：</string>
     <string name="import_modpack_task_unpack">导入文件并解压</string>
     <string name="import_modpack_task_parse">解析整合包</string>
@@ -1445,4 +1447,9 @@
     <string name="fm_property_folders">文件夹数</string>
     <string name="fm_calculating">计算中…</string>
     <string name="fm_name_conflict">与已有条目重名</string>
+    <string name="versions_manage_import_offline">导入离线压缩包</string>
+    <string name="versions_manage_offline_import_completed">已导入 %1$d 个版本和 %2$d 个文件。</string>
+    <string name="versions_manage_offline_import_incomplete">压缩包已导入，但缺少依赖项</string>
+    <string name="versions_manage_offline_imported_versions">已导入的版本</string>
+    <string name="versions_manage_offline_missing_dependencies">本地依赖项缺失或无效</string>
 </resources>

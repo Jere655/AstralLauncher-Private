@@ -21,4 +21,11 @@ package com.movtery.zalithlauncher.game.download.modpack.platform.modrinth
 /**
  * 获取 Minecraft 游戏版本
  */
-fun ModrinthManifest.getGameVersion(): String = this.dependencies["minecraft"]!!
+fun ModrinthManifest.getGameVersion(): String =
+    // The manifest comes from an external modpack file: a missing or blank
+    // "minecraft" dependency is malformed input, not a programming error,
+    // so fail with a clear message instead of a NullPointerException.
+    this.dependencies["minecraft"]?.takeIf { it.isNotBlank() }
+        ?: throw IllegalStateException(
+            "Invalid Modrinth modpack: manifest is missing the \"minecraft\" dependency"
+        )

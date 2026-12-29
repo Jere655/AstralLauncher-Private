@@ -7,6 +7,9 @@ package org.libsdl.app;
 
 import androidx.annotation.Keep;
 
+import android.Manifest;
+
+import android.app.Activity;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -35,6 +38,10 @@ import java.util.List;
 public class HIDDeviceManager {
     private static final String TAG = "hidapi";
     private static final String ACTION_USB_PERMISSION = "org.libsdl.app.USB_PERMISSION";
+    // Request code for the runtime BLUETOOTH_CONNECT permission. The host
+    // activity forwards its result to handleBluetoothPermissionResult().
+    public static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 0xB1E;
+    private static boolean sBluetoothPermissionRequested = false;
 
     private static HIDDeviceManager sManager;
     private static int sManagerRefCount = 0;
@@ -66,6 +73,7 @@ public class HIDDeviceManager {
     private UsbManager mUsbManager;
     private Handler mHandler;
     private BluetoothManager mBluetoothManager;
+    private boolean mBluetoothInitialized = false;
     private List<BluetoothDevice> mLastBluetoothDevices;
 
     private final BroadcastReceiver mUsbBroadcast = new BroadcastReceiver() {
@@ -195,16 +203,24 @@ public class HIDDeviceManager {
         Log.i(TAG," No more devices connected.");
         */
 
-        // Register for USB broadcasts and permission completions
+        // Register for USB broadcasts and permission completions.
+        // RECEIVER_NOT_EXPORTED: ACTION_USB_PERMISSION is a custom action and
+        // must not be spoofable by other apps. This is safe because the
+        // permission PendingIntent in openDevice() is package-scoped
+        // (intent.setPackage(...)) and sent with this app's identity, and
+        // the ATTACHED/DETACHED system broadcasts are still delivered to
+        // not-exported receivers. ContextCompat handles the pre-API 33
+        // fallback (the flag overload only exists on API 33+).
         IntentFilter filter = new IntentFilter();
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         filter.addAction(HIDDeviceManager.ACTION_USB_PERMISSION);
-        if (Build.VERSION.SDK_INT >= 33) { /* Android 13.0 (TIRAMISU) */
-            mContext.registerReceiver(mUsbBroadcast, filter, Context.RECEIVER_EXPORTED);
-        } else {
-            mContext.registerReceiver(mUsbBroadcast, filter);
-        }
+        androidx.core.content.ContextCompat.registerReceiver(
+                mContext,
+                mUsbBroadcast,
+                filter,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        );
 
         for (UsbDevice usbDevice : mUsbManager.getDeviceList().values()) {
             handleUsbDeviceAttached(usbDevice);
@@ -374,21 +390,29 @@ public class HIDDeviceManager {
         }
     }
 
+    // Called by the host activity from onRequestPermissionsResult(). When the
+    // user grants BLUETOOTH_CONNECT, Bluetooth initialization runs right away
+    // instead of waiting for the next launch.
+    public static void handleBluetoothPermissionResult(int requestCode, int[] grantResults) {
+        if (requestCode != BLUETOOTH_PERMISSION_REQUEST_CODE || sManager == null) {
+            return;
+        }
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            sManager.initializeBluetooth();
+        } else {
+            Log.d(TAG, "BLUETOOTH_CONNECT permission denied; Bluetooth controllers disabled");
+        }
+    }
+
     private void initializeBluetooth() {
         Log.d(TAG, "Initializing Bluetooth");
 
-        if (Build.VERSION.SDK_INT >= 31 /* Android 12  */ &&
-            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH_CONNECT, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
-            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH_CONNECT");
+        if (mBluetoothInitialized) {
             return;
         }
 
-        if (Build.VERSION.SDK_INT <= 30 /* Android 11.0 (R) */ &&
-            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
-            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH");
-            return;
-        }
-
+        // Check hardware support before asking for any permission, so users
+        // without Bluetooth LE are never prompted.
         if (!mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
             Log.d(TAG, "Couldn't initialize Bluetooth, this version of Android does not support Bluetooth LE");
             return;
@@ -407,14 +431,47 @@ public class HIDDeviceManager {
             return;
         }
 
-        // Get our bonded devices.
-        for (BluetoothDevice device : btAdapter.getBondedDevices()) {
-
-            Log.d(TAG, "Bluetooth device available: " + device);
-            if (isSteamController(device)) {
-                connectBluetoothDevice(device);
+        if (Build.VERSION.SDK_INT >= 31 /* Android 12  */ &&
+            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH_CONNECT, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
+            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH_CONNECT");
+            // Ask once per process for the runtime permission; the host
+            // activity forwards the result to handleBluetoothPermissionResult().
+            if (!sBluetoothPermissionRequested && mContext instanceof Activity) {
+                sBluetoothPermissionRequested = true;
+                final Activity activity = (Activity) mContext;
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        activity.requestPermissions(
+                                new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},
+                                BLUETOOTH_PERMISSION_REQUEST_CODE);
+                    }
+                });
             }
+            return;
+        }
 
+        if (Build.VERSION.SDK_INT <= 30 /* Android 11.0 (R) */ &&
+            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
+            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH");
+            return;
+        }
+
+        // Get our bonded devices.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Bluetooth connect permission is not granted; skipping bonded controller discovery");
+            return;
+        }
+        try {
+            for (BluetoothDevice device : btAdapter.getBondedDevices()) {
+                Log.d(TAG, "Bluetooth device available: " + device);
+                if (isSteamController(device)) {
+                    connectBluetoothDevice(device);
+                }
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted; skipping bonded controller discovery", e);
+            return;
         }
 
         // NOTE: These don't work on Chromebooks, to my undying dismay.
@@ -439,9 +496,12 @@ public class HIDDeviceManager {
             //     }
             // }, 5000);
         }
+
+        mBluetoothInitialized = true;
     }
 
     private void shutdownBluetooth() {
+        mBluetoothInitialized = false;
         try {
             mContext.unregisterReceiver(mBluetoothBroadcast);
         } catch (Exception e) {
@@ -457,10 +517,21 @@ public class HIDDeviceManager {
             return;
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+
         ArrayList<BluetoothDevice> disconnected = new ArrayList<BluetoothDevice>();
         ArrayList<BluetoothDevice> connected = new ArrayList<BluetoothDevice>();
 
-        List<BluetoothDevice> currentConnected = mBluetoothManager.getConnectedDevices(BluetoothProfile.GATT);
+        List<BluetoothDevice> currentConnected;
+        try {
+            currentConnected = mBluetoothManager.getConnectedDevices(BluetoothProfile.GATT);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted; skipping connected controller scan", e);
+            return;
+        }
 
         for (BluetoothDevice bluetoothDevice : currentConnected) {
             if (!mLastBluetoothDevices.contains(bluetoothDevice)) {
@@ -532,18 +603,32 @@ public class HIDDeviceManager {
             return false;
         }
 
-        // If the device has no local name, we really don't want to try an equality check against it.
-        if (bluetoothDevice.getName() == null) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mContext == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             return false;
         }
 
-        // Steam Controllers will always support Bluetooth Low Energy
-        if ((bluetoothDevice.getType() & BluetoothDevice.DEVICE_TYPE_LE) == 0) {
+        try {
+            // If the device has no local name, we really don't want to try an equality check against it.
+            String name = bluetoothDevice.getName();
+            if (name == null) {
+                return false;
+            }
+
+            // Steam Controllers will always support Bluetooth Low Energy.
+            if ((bluetoothDevice.getType() & BluetoothDevice.DEVICE_TYPE_LE) == 0) {
+                return false;
+            }
+
+            // Match on the name either the original Steam Controller or the new second-generation one advertise with.
+            return name.equals("SteamController") || name.startsWith("Steam Ctrl");
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while identifying controller", e);
             return false;
         }
-
-        // Match on the name either the original Steam Controller or the new second-generation one advertise with.
-        return bluetoothDevice.getName().equals("SteamController") || bluetoothDevice.getName().startsWith("Steam Ctrl");
     }
 
     private void close() {

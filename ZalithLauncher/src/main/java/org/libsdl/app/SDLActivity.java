@@ -172,7 +172,8 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 */
 
     public static boolean mIsResumedCalled, mHasFocus;
-    public static final boolean mHasMultiWindow = (Build.VERSION.SDK_INT >= 24  /* Android 7.0 (N) */);
+    // minSdk is 26, above the API 24 multi-window threshold.
+    public static final boolean mHasMultiWindow = true;
 
     // Cursor types
     // private static final int SDL_SYSTEM_CURSOR_NONE = -1;
@@ -238,12 +239,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         if (mMotionListener == null) {
             if (Build.VERSION.SDK_INT >= 29 /* Android 10 (Q) */) {
                 mMotionListener = new SDLGenericMotionListener_API29();
-            } else if (Build.VERSION.SDK_INT >= 26 /* Android 8.0 (O) */) {
-                mMotionListener = new SDLGenericMotionListener_API26();
-            } else if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-                mMotionListener = new SDLGenericMotionListener_API24();
             } else {
-                mMotionListener = new SDLGenericMotionListener_API14();
+                // minSdk is 26, so the API 26 listener is the floor.
+                mMotionListener = new SDLGenericMotionListener_API26();
             }
         }
 
@@ -782,25 +780,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     }
 
     @Override
-    public void onBackPressed() {
-        // Check if we want to block the back button in case of mouse right click.
-        //
-        // If we do, the normal hardware back button will no longer work and people have to use home,
-        // but the mouse right click will work.
-        //
-        boolean trapBack = SDLActivity.nativeGetHintBoolean("SDL_ANDROID_TRAP_BACK_BUTTON", false);
-        if (trapBack) {
-            // Exit and let the mouse handler handle this button (if appropriate)
-            return;
-        }
-
-        // Default system back button behavior.
-        if (!isFinishing()) {
-            super.onBackPressed();
-        }
-    }
-
-    @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (!SdlBridge.getSdlEnabled()) return;
@@ -838,9 +817,14 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         }
     }
 
-    // Called by JNI from SDL.
+    // Called by JNI from SDL, on a native thread: back navigation must be
+    // dispatched on the hosting activity's UI thread (predictive back goes
+    // through its OnBackPressedDispatcher).
     public static void manualBackButton() {
-        mSingleton.onBackPressed();
+        Activity activity = mSingleton;
+        if (activity != null) {
+            activity.runOnUiThread(activity::onBackPressed);
+        }
     }
 
     // Used to get us onto the activity's main thread
@@ -857,7 +841,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
 
     // Used to access the system back behavior.
     public void superOnBackPressed() {
-        super.onBackPressed();
+        if (!isFinishing()) {
+            finish();
+        }
     }
 
     @Override
@@ -1397,9 +1383,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * This method is called by SDL using JNI.
      */
     public static boolean isDeXMode() {
-        if (Build.VERSION.SDK_INT < 24 /* Android 7.0 (N) */) {
-            return false;
-        }
         try {
             final Configuration config = getContext().getResources().getConfiguration();
             final Class<?> configClass = config.getClass();
@@ -1760,13 +1743,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
         Bitmap bitmap = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888);
         ++mLastCursorID;
 
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mCursors.put(mLastCursorID, PointerIcon.create(bitmap, hotSpotX, hotSpotY));
-            } catch (Exception e) {
-                return 0;
-            }
-        } else {
+        try {
+            mCursors.put(mLastCursorID, PointerIcon.create(bitmap, hotSpotX, hotSpotY));
+        } catch (Exception e) {
             return 0;
         }
         return mLastCursorID;
@@ -1776,13 +1755,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * This method is called by SDL using JNI.
      */
     public static void destroyCustomCursor(int cursorID) {
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mCursors.remove(cursorID);
-            } catch (Exception e) {
-            }
+        try {
+            mCursors.remove(cursorID);
+        } catch (Exception e) {
         }
-        return;
     }
 
     /**
@@ -1790,13 +1766,9 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      */
     public static boolean setCustomCursor(int cursorID) {
 
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mSurface.setPointerIcon(mCursors.get(cursorID));
-            } catch (Exception e) {
-                return false;
-            }
-        } else {
+        try {
+            mSurface.setPointerIcon(mCursors.get(cursorID));
+        } catch (Exception e) {
             return false;
         }
         return true;
@@ -1869,12 +1841,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
             cursor_type = 1014; //PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW;
             break;
         }
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7.0 (N) */) {
-            try {
-                mSurface.setPointerIcon(PointerIcon.getSystemIcon(getContext(), cursor_type));
-            } catch (Exception e) {
-                return false;
-            }
+        try {
+            mSurface.setPointerIcon(PointerIcon.getSystemIcon(getContext(), cursor_type));
+        } catch (Exception e) {
+            return false;
         }
         return true;
     }
@@ -1883,11 +1853,6 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      * This method is called by SDL using JNI.
      */
     public static void requestPermission(String permission, int requestCode) {
-        if (Build.VERSION.SDK_INT < 23 /* Android 6.0 (M) */) {
-            nativePermissionResult(requestCode, true);
-            return;
-        }
-
         Activity activity = getContext();
         if (activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(new String[]{permission}, requestCode);
@@ -2060,14 +2025,10 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
      */
     public static String getPreferredLocales() {
         String result = "";
-        if (Build.VERSION.SDK_INT >= 24 /* Android 7 (N) */) {
-            LocaleList locales = LocaleList.getAdjustedDefault();
-            for (int i = 0; i < locales.size(); i++) {
-                if (i != 0) result += ",";
-                result += formatLocale(locales.get(i));
-            }
-        } else if (mCurrentLocale != null) {
-            result = formatLocale(mCurrentLocale);
+        LocaleList locales = LocaleList.getAdjustedDefault();
+        for (int i = 0; i < locales.size(); i++) {
+            if (i != 0) result += ",";
+            result += formatLocale(locales.get(i));
         }
         return result;
     }
@@ -2075,17 +2036,17 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     public static String formatLocale(Locale locale) {
         String result = "";
         String lang = "";
-        if (locale.getLanguage() == "in") {
+        if ("in".equals(locale.getLanguage())) {
             // Indonesian is "id" according to ISO 639.2, but on Android is "in" because of Java backwards compatibility
             lang = "id";
-        } else if (locale.getLanguage() == "") {
+        } else if (locale.getLanguage() == null || locale.getLanguage().isEmpty()) {
             // Make sure language is never empty
             lang = "und";
         } else {
             lang = locale.getLanguage();
         }
 
-        if (locale.getCountry() == "") {
+        if (locale.getCountry() == null || locale.getCountry().isEmpty()) {
             result = lang;
         } else {
             result = lang + "_" + locale.getCountry();

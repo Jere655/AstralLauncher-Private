@@ -333,6 +333,8 @@
     <string name="download_assets_features_models">模型</string>
     <!--  导入模組包  -->
     <string name="import_modpack">匯入模組包</string>
+    <string name="external_import_confirm_message_modpack">另一個應用程式，或你開啟的檔案，請求匯入此模組包。僅當你信任此檔案時才繼續。</string>
+    <string name="external_import_confirm_message_controls">另一個應用程式，或你開啟的檔案，請求匯入此控制配置。僅當你信任此檔案時才繼續。</string>
     <string name="import_modpack_tip">您可以自行匯入本地模組包文件，啟動器目前支援以下格式：</string>
     <string name="import_modpack_task_unpack">匯入並解壓文件</string>
     <string name="import_modpack_task_parse">解析模組包</string>
@@ -1438,4 +1440,11 @@
     <string name="fm_trash_size">大小：%s</string>
     <string name="fm_trash_sort_deleted">刪除時間</string>
     <string name="fm_trash_title">資源回收筒</string>
+    <string name="download_category_server_plugins">伺服器插件</string>
+    <string name="versions_manage_import_offline">匯入離線壓縮檔</string>
+    <string name="versions_manage_offline_import_completed">已匯入 %1$d 個版本和 %2$d 個檔案。</string>
+    <string name="versions_manage_offline_import_incomplete">壓縮檔已匯入，但缺少相依項目</string>
+    <string name="versions_manage_offline_imported_versions">已匯入的版本</string>
+    <string name="versions_manage_offline_missing_dependencies">本地相依項目遺失或無效</string>
+    <string name="control_editor_menu_new_widget_joystick">新增搖桿</string>
 </resources>

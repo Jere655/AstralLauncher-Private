@@ -7,6 +7,7 @@ package org.libsdl.app;
 
 import androidx.annotation.Keep;
 
+import android.Manifest;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
@@ -16,6 +17,7 @@ import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.hardware.usb.UsbDevice;
 import android.os.Build;
 import android.os.Handler;
@@ -25,6 +27,8 @@ import android.util.Log;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedList;
+import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -83,91 +87,157 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
         UUID mUuid;
         byte[] mValue;
         BluetoothGatt mGatt;
+        Context mContext;
         boolean mResult = true;
         int mDelayMs = 0;
 
-        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid) {
+        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, Context context) {
             mGatt = gatt;
+            mContext = context;
             mOp = operation;
             mUuid = uuid;
         }
 
-        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, int delayMs) {
+        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, int delayMs, Context context) {
             mGatt = gatt;
+            mContext = context;
             mOp = operation;
             mUuid = uuid;
             mDelayMs = delayMs;
         }
 
-        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, byte[] value) {
+        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, byte[] value, Context context) {
             mGatt = gatt;
+            mContext = context;
             mOp = operation;
             mUuid = uuid;
             mValue = value;
         }
 
-        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, byte[] value, int delayMs) {
+        private GattOperation(BluetoothGatt gatt, GattOperation.Operation operation, UUID uuid, byte[] value, int delayMs, Context context) {
             mGatt = gatt;
+            mContext = context;
             mOp = operation;
             mUuid = uuid;
             mValue = value;
             mDelayMs = delayMs;
         }
 
-        public void run() {
+        /**
+         * Starts the operation.
+         *
+         * @return true if the operation was actually started and a GATT
+         *         callback is expected to finish it; false if it failed
+         *         synchronously and no callback will come, in which case
+         *         the caller must drop it instead of waiting forever.
+         */
+        public boolean run() {
             // This is executed in main thread
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mContext == null) {
+                Log.w(TAG, "Bluetooth connect permission is not granted; skipping GATT operation");
+                mResult = false;
+                return false;
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                Log.w(TAG, "Bluetooth connect permission is not granted; skipping GATT operation");
+                mResult = false;
+                return false;
+            }
+            if (mGatt == null) {
+                Log.w(TAG, "No GATT connection; skipping GATT operation " + mOp + " " + mUuid);
+                mResult = false;
+                return false;
+            }
+
             BluetoothGattCharacteristic chr;
 
             switch (mOp) {
                 case CHR_READ:
                     chr = getCharacteristic(mUuid);
-                    //Log.v(TAG, "Reading characteristic " + chr.getUuid());
-                    if (!mGatt.readCharacteristic(chr)) {
-                        Log.e(TAG, "Unable to read characteristic " + mUuid.toString());
+                    if (chr == null) {
                         mResult = false;
-                        break;
+                        return false;
+                    }
+                    //Log.v(TAG, "Reading characteristic " + chr.getUuid());
+                    try {
+                        if (!mGatt.readCharacteristic(chr)) {
+                            Log.e(TAG, "Unable to read characteristic " + mUuid);
+                            mResult = false;
+                            return false;
+                        }
+                    } catch (SecurityException e) {
+                        Log.w(TAG, "Bluetooth permission not granted while reading characteristic", e);
+                        mResult = false;
+                        return false;
                     }
                     mResult = true;
-                    break;
+                    return true;
                 case CHR_WRITE:
                     chr = getCharacteristic(mUuid);
+                    if (chr == null) {
+                        mResult = false;
+                        return false;
+                    }
                     //Log.v(TAG, "Writing characteristic " + chr.getUuid() + " value=" + HexDump.toHexString(value));
                     chr.setValue(mValue);
-                    if (!mGatt.writeCharacteristic(chr)) {
-                        Log.e(TAG, "Unable to write characteristic " + mUuid.toString());
+                    try {
+                        if (!mGatt.writeCharacteristic(chr)) {
+                            Log.e(TAG, "Unable to write characteristic " + mUuid);
+                            mResult = false;
+                            return false;
+                        }
+                    } catch (SecurityException e) {
+                        Log.w(TAG, "Bluetooth permission not granted while writing characteristic", e);
                         mResult = false;
-                        break;
+                        return false;
                     }
                     mResult = true;
-                    break;
+                    return true;
                 case ENABLE_NOTIFICATION:
                     chr = getCharacteristic(mUuid);
-                    //Log.v(TAG, "Writing descriptor of " + chr.getUuid());
-                    if (chr != null) {
-                        BluetoothGattDescriptor cccd = chr.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
-                        if (cccd != null) {
-                            int properties = chr.getProperties();
-                            byte[] value;
-                            if ((properties & BluetoothGattCharacteristic.PROPERTY_NOTIFY) == BluetoothGattCharacteristic.PROPERTY_NOTIFY) {
-                                value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
-                            } else if ((properties & BluetoothGattCharacteristic.PROPERTY_INDICATE) == BluetoothGattCharacteristic.PROPERTY_INDICATE) {
-                                value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
-                            } else {
-                                Log.e(TAG, "Unable to start notifications on input characteristic");
-                                mResult = false;
-                                return;
-                            }
-
-                            mGatt.setCharacteristicNotification(chr, true);
-                            cccd.setValue(value);
-                            if (!mGatt.writeDescriptor(cccd)) {
-                                Log.e(TAG, "Unable to write descriptor " + mUuid.toString());
-                                mResult = false;
-                                return;
-                            }
-                            mResult = true;
-                        }
+                    if (chr == null) {
+                        Log.e(TAG, "Unable to find input characteristic " + mUuid);
+                        mResult = false;
+                        return false;
                     }
+                    //Log.v(TAG, "Writing descriptor of " + chr.getUuid());
+                    BluetoothGattDescriptor cccd = chr.getDescriptor(UUID.fromString("00002902-0000-1000-8000-00805f9b34fb"));
+                    if (cccd == null) {
+                        Log.e(TAG, "Unable to find CCCD for input characteristic " + mUuid);
+                        mResult = false;
+                        return false;
+                    }
+                    int properties = chr.getProperties();
+                    byte[] value;
+                    if ((properties & BluetoothGattCharacteristic.PROPERTY_NOTIFY) == BluetoothGattCharacteristic.PROPERTY_NOTIFY) {
+                        value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE;
+                    } else if ((properties & BluetoothGattCharacteristic.PROPERTY_INDICATE) == BluetoothGattCharacteristic.PROPERTY_INDICATE) {
+                        value = BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
+                    } else {
+                        Log.e(TAG, "Unable to start notifications on input characteristic");
+                        mResult = false;
+                        return false;
+                    }
+
+                    try {
+                        mGatt.setCharacteristicNotification(chr, true);
+                        cccd.setValue(value);
+                        if (!mGatt.writeDescriptor(cccd)) {
+                            Log.e(TAG, "Unable to write descriptor " + mUuid);
+                            mResult = false;
+                            return false;
+                        }
+                    } catch (SecurityException e) {
+                        Log.w(TAG, "Bluetooth permission not granted while enabling notifications", e);
+                        mResult = false;
+                        return false;
+                    }
+                    mResult = true;
+                    return true;
+                default:
+                    mResult = false;
+                    return false;
             }
         }
 
@@ -178,26 +248,42 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
         public int getDelayMs() { return mDelayMs; }
 
         private BluetoothGattCharacteristic getCharacteristic(UUID uuid) {
-            BluetoothGattService valveService = mGatt.getService(steamControllerService);
-            if (valveService == null)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && mContext == null) {
                 return null;
-            return valveService.getCharacteristic(uuid);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    mContext.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                return null;
+            }
+            BluetoothGatt gatt = mGatt;
+            if (gatt == null) {
+                return null;
+            }
+            try {
+                BluetoothGattService valveService = gatt.getService(steamControllerService);
+                if (valveService == null)
+                    return null;
+                return valveService.getCharacteristic(uuid);
+            } catch (SecurityException e) {
+                Log.w(TAG, "Bluetooth permission not granted while looking up characteristic", e);
+                return null;
+            }
         }
 
-        static public GattOperation readCharacteristic(BluetoothGatt gatt, UUID uuid) {
-            return new GattOperation(gatt, Operation.CHR_READ, uuid);
+        static public GattOperation readCharacteristic(BluetoothGatt gatt, UUID uuid, Context context) {
+            return new GattOperation(gatt, Operation.CHR_READ, uuid, context);
         }
 
-        static public GattOperation writeCharacteristic(BluetoothGatt gatt, UUID uuid, byte[] value) {
-            return new GattOperation(gatt, Operation.CHR_WRITE, uuid, value);
+        static public GattOperation writeCharacteristic(BluetoothGatt gatt, UUID uuid, byte[] value, Context context) {
+            return new GattOperation(gatt, Operation.CHR_WRITE, uuid, value, context);
         }
 
-        static public GattOperation enableNotification(BluetoothGatt gatt, UUID uuid) {
-            return new GattOperation(gatt, Operation.ENABLE_NOTIFICATION, uuid);
+        static public GattOperation enableNotification(BluetoothGatt gatt, UUID uuid, Context context) {
+            return new GattOperation(gatt, Operation.ENABLE_NOTIFICATION, uuid, context);
         }
 
-        static public GattOperation enableNotification(BluetoothGatt gatt, UUID uuid, int delayMs) {
-            return new GattOperation(gatt, Operation.ENABLE_NOTIFICATION, uuid, delayMs);
+        static public GattOperation enableNotification(BluetoothGatt gatt, UUID uuid, int delayMs, Context context) {
+            return new GattOperation(gatt, Operation.ENABLE_NOTIFICATION, uuid, delayMs, context);
         }
     }
 
@@ -223,7 +309,20 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     }
 
     String getIdentifier() {
-        return String.format("SteamController.%s", mDevice.getAddress());
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return "SteamController.unknown";
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return "SteamController.unknown";
+        }
+        try {
+            return String.format(Locale.ROOT, "SteamController.%s", mDevice.getAddress());
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while reading controller address", e);
+            return "SteamController.unknown";
+        }
     }
 
     BluetoothGatt getGatt() {
@@ -233,14 +332,28 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     // Because on Chromebooks we show up as a dual-mode device, it will attempt to connect TRANSPORT_AUTO, which will use TRANSPORT_BREDR instead
     // of TRANSPORT_LE.  Let's force ourselves to connect low energy.
     private BluetoothGatt connectGatt(boolean managed) {
-        if (Build.VERSION.SDK_INT >= 23 /* Android 6.0 (M) */) {
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (context == null) {
+            Log.w(TAG, "Bluetooth connect permission is not granted; cannot connect controller");
+            return null;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            Log.w(TAG, "Bluetooth connect permission is not granted; cannot connect controller");
+            return null;
+        }
+        try {
+            // minSdk is 26, so the TRANSPORT_LE overload (API 23+) is
+            // always available; keep the fallback for devices where the
+            // LE transport request itself fails.
             try {
-                return mDevice.connectGatt(mManager.getContext(), managed, this, TRANSPORT_LE);
+                return mDevice.connectGatt(context, managed, this, TRANSPORT_LE);
             } catch (Exception e) {
-                return mDevice.connectGatt(mManager.getContext(), managed, this);
+                return mDevice.connectGatt(context, managed, this);
             }
-        } else {
-            return mDevice.connectGatt(mManager.getContext(), managed, this);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while connecting to controller", e);
+            return null;
         }
     }
 
@@ -250,9 +363,19 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
 
     protected int getConnectionState() {
 
-        Context context = mManager.getContext();
+        HIDDeviceManager manager = mManager;
+        if (manager == null) {
+            // Shut down; assume disconnected.
+            return BluetoothProfile.STATE_DISCONNECTED;
+        }
+        Context context = manager.getContext();
         if (context == null) {
             // We are lacking any context to get our Bluetooth information.  We'll just assume disconnected.
+            return BluetoothProfile.STATE_DISCONNECTED;
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             return BluetoothProfile.STATE_DISCONNECTED;
         }
 
@@ -263,13 +386,37 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             return BluetoothProfile.STATE_DISCONNECTED;
         }
 
-        return btManager.getConnectionState(mDevice, BluetoothProfile.GATT);
+        try {
+            return btManager.getConnectionState(mDevice, BluetoothProfile.GATT);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while checking connection state", e);
+            return BluetoothProfile.STATE_DISCONNECTED;
+        }
+    }
+
+    private void disconnectGattSafely() {
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        BluetoothGatt gatt = mGatt;
+        try {
+            if (gatt != null) {
+                gatt.disconnect();
+            }
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while disconnecting controller", e);
+        }
     }
 
     void reconnect() {
 
         if (getConnectionState() != BluetoothProfile.STATE_CONNECTED) {
-            mGatt.disconnect();
+            disconnectGattSafely();
             mGatt = connectGatt();
         }
 
@@ -282,6 +429,15 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             return;
         }
 
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+
         int connectionState = getConnectionState();
 
         switch (connectionState) {
@@ -291,19 +447,28 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                     // to try to recover.
                     Log.v(TAG, "Chromebook: We are in a very bad state; the controller shows as connected in the underlying Bluetooth layer, but we never received a callback.  Forcing a reconnect.");
                     mIsReconnecting = true;
-                    mGatt.disconnect();
+                    disconnectGattSafely();
                     mGatt = connectGatt(false);
                     break;
                 }
                 else if (!isRegistered()) {
-                    if (mGatt.getServices().size() > 0) {
+                    BluetoothGatt gatt = mGatt;
+                    boolean hasServices = false;
+                    if (gatt != null) {
+                        try {
+                            hasServices = !gatt.getServices().isEmpty();
+                        } catch (SecurityException e) {
+                            Log.w(TAG, "Bluetooth permission not granted while checking discovered services", e);
+                        }
+                    }
+                    if (hasServices) {
                         Log.v(TAG, "Chromebook: We are connected to a controller, but never got our registration.  Trying to recover.");
                         probeService(this);
                     }
                     else {
                         Log.v(TAG, "Chromebook: We are connected to a controller, but never discovered services.  Trying to recover.");
                         mIsReconnecting = true;
-                        mGatt.disconnect();
+                        disconnectGattSafely();
                         mGatt = connectGatt(false);
                         break;
                     }
@@ -318,7 +483,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                 Log.v(TAG, "Chromebook: We have either been disconnected, or the Chromebook BtGatt.ContextMap bug has bitten us.  Attempting a disconnect/reconnect, but we may not be able to recover.");
 
                 mIsReconnecting = true;
-                mGatt.disconnect();
+                disconnectGattSafely();
                 mGatt = connectGatt(false);
                 break;
 
@@ -354,9 +519,33 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             return false;
         }
 
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return false;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return false;
+        }
+
         Log.v(TAG, "probeService controller=" + controller);
 
-        for (BluetoothGattService service : mGatt.getServices()) {
+        BluetoothGatt gatt = mGatt;
+        if (gatt == null) {
+            return false;
+        }
+        List<BluetoothGattService> services;
+        try {
+            services = gatt.getServices();
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while probing services", e);
+            return false;
+        }
+        if (services == null) {
+            return false;
+        }
+
+        for (BluetoothGattService service : services) {
             if (service.getUuid().equals(steamControllerService)) {
                 Log.v(TAG, "Found Valve steam controller service " + service.getUuid());
 
@@ -411,11 +600,11 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             }
         }
 
-        if ((mGatt.getServices().size() == 0) && mIsChromebook && !mIsReconnecting) {
+        if (services.isEmpty() && mIsChromebook && !mIsReconnecting) {
             Log.e(TAG, "Chromebook: Discovered services were empty; this almost certainly means the BtGatt.ContextMap bug has bitten us.");
             mIsConnected = false;
             mIsReconnecting = true;
-            mGatt.disconnect();
+            disconnectGattSafely();
             mGatt = connectGatt(false);
         }
 
@@ -459,14 +648,30 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
         Runnable gattOperationRunnable = new Runnable() {
                 @Override
                 public void run() {
+                    boolean started;
                     synchronized (mOperations) {
                         if (mCurrentOperation == null) {
                             Log.e(TAG, "Current operation null in executor?");
                             return;
                         }
 
-                        mCurrentOperation.run();
-                        // now wait for the GATT callback and when it comes, finish this operation
+                        GattOperation op = mCurrentOperation;
+                        started = op.run();
+                        if (!started) {
+                            // The operation failed synchronously, so no GATT
+                            // callback will ever finish it. Drop it (do not
+                            // requeue it: retrying here could loop forever)
+                            // and move on to the next operation below.
+                            Log.w(TAG, "GATT operation failed to start, dropping it: " + op.mOp + " " + op.mUuid);
+                            if (mCurrentOperation == op) {
+                                mCurrentOperation = null;
+                            }
+                        }
+                        // Otherwise wait for the GATT callback, which
+                        // finishes this operation.
+                    }
+                    if (!started) {
+                        executeNextGattOperation();
                     }
                 }
             };
@@ -490,9 +695,14 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     }
 
     private void enableNotification(UUID chrUuid) {
+        HIDDeviceManager manager = mManager;
+        if (manager == null) {
+            Log.w(TAG, "Manager shut down; skipping enableNotification");
+            return;
+        }
         // Add a 500ms delay to notification write for Amazon Fire TV devices, as otherwise if we do this too quickly after connecting
         // it will return success and then silently drop the operation on the floor.
-        GattOperation op = HIDDeviceBLESteamController.GattOperation.enableNotification(mGatt, chrUuid, 500);
+        GattOperation op = HIDDeviceBLESteamController.GattOperation.enableNotification(mGatt, chrUuid, 500, manager.getContext());
         queueGattOperation(op);
 
         // Amazon Fire devices can also silently timeout on writeDescriptor, so
@@ -517,8 +727,13 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                         return;
                     }
 
+                    HIDDeviceManager retryManager = finalThis.mManager;
+                    if (retryManager == null) {
+                        Log.w(TAG, "Manager shut down; skipping enableNotification retry");
+                        return;
+                    }
                     // Give one more try.
-                    GattOperation retry = HIDDeviceBLESteamController.GattOperation.enableNotification(finalThis.mGatt, finalUuid, 500);
+                    GattOperation retry = HIDDeviceBLESteamController.GattOperation.enableNotification(finalThis.mGatt, finalUuid, 500, retryManager.getContext());
                     finalThis.queueGattOperation(retry);
                 }
             }
@@ -526,12 +741,22 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     }
 
     void writeCharacteristic(UUID uuid, byte[] value) {
-        GattOperation op = HIDDeviceBLESteamController.GattOperation.writeCharacteristic(mGatt, uuid, value);
+        HIDDeviceManager manager = mManager;
+        if (manager == null) {
+            Log.w(TAG, "Manager shut down; skipping writeCharacteristic");
+            return;
+        }
+        GattOperation op = HIDDeviceBLESteamController.GattOperation.writeCharacteristic(mGatt, uuid, value, manager.getContext());
         queueGattOperation(op);
     }
 
     void readCharacteristic(UUID uuid) {
-        GattOperation op = HIDDeviceBLESteamController.GattOperation.readCharacteristic(mGatt, uuid);
+        HIDDeviceManager manager = mManager;
+        if (manager == null) {
+            Log.w(TAG, "Manager shut down; skipping readCharacteristic");
+            return;
+        }
+        GattOperation op = HIDDeviceBLESteamController.GattOperation.readCharacteristic(mGatt, uuid, manager.getContext());
         queueGattOperation(op);
     }
 
@@ -550,7 +775,23 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                 mHandler.post(new Runnable() {
                     @Override
                     public void run() {
-                        mGatt.discoverServices();
+                        Context context = mManager != null ? mManager.getContext() : null;
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+                            return;
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                            return;
+                        }
+                        BluetoothGatt gatt = mGatt;
+                        if (gatt == null) {
+                            return;
+                        }
+                        try {
+                            gatt.discoverServices();
+                        } catch (SecurityException e) {
+                            Log.w(TAG, "Bluetooth permission not granted while discovering services", e);
+                        }
                     }
                 });
             }
@@ -565,12 +806,37 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     @Override
     public void onServicesDiscovered(BluetoothGatt gatt, int status) {
         //Log.v(TAG, "onServicesDiscovered status=" + status);
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        if (gatt == null) {
+            return;
+        }
         if (status == 0) {
-            if (gatt.getServices().size() == 0) {
+            List<BluetoothGattService> services;
+            try {
+                services = gatt.getServices();
+            } catch (SecurityException e) {
+                Log.w(TAG, "Bluetooth permission not granted while reading discovered services", e);
+                return;
+            }
+            if (services == null || services.isEmpty()) {
                 Log.v(TAG, "onServicesDiscovered returned zero services; something has gone horribly wrong down in Android's Bluetooth stack.");
                 mIsReconnecting = true;
                 mIsConnected = false;
-                gatt.disconnect();
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                        (context != null && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)) {
+                    try {
+                        gatt.disconnect();
+                    } catch (SecurityException e) {
+                        Log.w(TAG, "Bluetooth permission not granted while disconnecting after service discovery", e);
+                    }
+                }
                 mGatt = connectGatt(false);
             } else {
                 if (getProductId() == TRITON_BLE_PID) {
@@ -579,7 +845,17 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
                     //
                     // 517 is basically a "magic number" as far as Android's bluetooth code is concerned, so do not change
                     // this value. It is functionally "please enable data length extensions" on some Android builds.
-                    mGatt.requestMtu(517);
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                            (context != null && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)) {
+                    BluetoothGatt currentGatt = mGatt;
+                    if (currentGatt != null) {
+                        try {
+                            currentGatt.requestMtu(517);
+                        } catch (SecurityException e) {
+                            Log.w(TAG, "Bluetooth permission not granted while requesting MTU", e);
+                        }
+                    }
+                    }
                 }
 
                 probeService(this);
@@ -591,8 +867,9 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     public void onCharacteristicRead(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
         //Log.v(TAG, "onCharacteristicRead status=" + status + " uuid=" + characteristic.getUuid());
 
-        if (characteristic.getUuid().equals(reportCharacteristic) && !mFrozen) {
-            mManager.HIDDeviceReportResponse(getId(), characteristic.getValue());
+        HIDDeviceManager manager = mManager;
+        if (manager != null && characteristic.getUuid().equals(reportCharacteristic) && !mFrozen) {
+            manager.HIDDeviceReportResponse(getId(), characteristic.getValue());
         }
 
         finishCurrentGattOperation();
@@ -604,9 +881,10 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
 
         if (characteristic.getUuid().equals(reportCharacteristic)) {
             // Only register controller with the native side once it has been fully configured
-            if (!isRegistered()) {
+            HIDDeviceManager manager = mManager;
+            if (manager != null && !isRegistered()) {
                 Log.v(TAG, "Registering Steam Controller with ID: " + getId());
-                mManager.HIDDeviceConnected(getId(), getIdentifier(), getVendorId(), getProductId(), getSerialNumber(), getVersion(), getManufacturerName(), getProductName(), 0, 0, 0, 0, true, mReportId);
+                manager.HIDDeviceConnected(getId(), getIdentifier(), getVendorId(), getProductId(), getSerialNumber(), getVersion(), getManufacturerName(), getProductName(), 0, 0, 0, 0, true, mReportId);
                 setRegistered();
             }
         }
@@ -619,9 +897,10 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
     // Enable this for verbose logging of controller input reports
         //Log.v(TAG, "onCharacteristicChanged uuid=" + characteristic.getUuid() + " data=" + HexDump.dumpHexString(characteristic.getValue()));
 
-        if (characteristic.getUuid().equals(mInputCharacteristic) && !mFrozen) {
+        HIDDeviceManager manager = mManager;
+        if (manager != null && characteristic.getUuid().equals(mInputCharacteristic) && !mFrozen) {
             mHasSeenInputUpdate = true;
-            mManager.HIDDeviceInputReport(getId(), characteristic.getValue());
+            manager.HIDDeviceInputReport(getId(), characteristic.getValue());
         }
     }
 
@@ -632,7 +911,29 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
 
     private void enableValveMode()
     {
-        BluetoothGattService valveService = mGatt.getService(steamControllerService);
+        HIDDeviceManager manager = mManager;
+        if (manager == null) {
+            return;
+        }
+        Context context = manager.getContext();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        BluetoothGatt gatt = mGatt;
+        if (gatt == null) {
+            return;
+        }
+        BluetoothGattService valveService;
+        try {
+            valveService = gatt.getService(steamControllerService);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while looking up Valve service", e);
+            return;
+        }
         if (valveService == null)
             return;
 
@@ -641,13 +942,20 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             if (getProductId() == TRITON_BLE_PID) {
                 // For Triton we just mark things registered.
                 Log.v(TAG, "Registering Triton Steam Controller with ID: " + getId());
-                mManager.HIDDeviceConnected(getId(), getIdentifier(), getVendorId(), getProductId(), getSerialNumber(), getVersion(), getManufacturerName(), getProductName(), 0, 0, 0, 0, true, mReportId);
+                manager.HIDDeviceConnected(getId(), getIdentifier(), getVendorId(), getProductId(), getSerialNumber(), getVersion(), getManufacturerName(), getProductName(), 0, 0, 0, 0, true, mReportId);
                 setRegistered();
             } else {
                 // For the original controller, we need to manually enter Valve mode.
                 Log.v(TAG, "Writing report characteristic to enter valve mode");
                 reportChr.setValue(enterValveMode);
-                mGatt.writeCharacteristic(reportChr);
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                        (context != null && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)) {
+                    try {
+                        gatt.writeCharacteristic(reportChr);
+                    } catch (SecurityException e) {
+                        Log.w(TAG, "Bluetooth permission not granted while entering Valve mode", e);
+                    }
+                }
             }
         }
     }
@@ -703,7 +1011,31 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             return mProductId;
         }
 
-        if (mDevice.getName().startsWith("Steam Ctrl")) {
+        // On a transient failure (no context, permission not granted yet,
+        // unreadable name) return the fallback WITHOUT caching it in
+        // mProductId, so a later call can still detect a Triton once the
+        // permission/name becomes available.
+        Context context = mManager != null ? mManager.getContext() : null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && context == null) {
+            return D0G_BLE2_PID;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            return D0G_BLE2_PID;
+        }
+
+        String deviceName;
+        try {
+            deviceName = mDevice.getName();
+        } catch (SecurityException e) {
+            Log.w(TAG, "Bluetooth permission not granted while reading controller name", e);
+            return D0G_BLE2_PID;
+        }
+
+        if (deviceName == null) {
+            // Name not available yet; don't cache the fallback either.
+            return D0G_BLE2_PID;
+        } else if (deviceName.startsWith("Steam Ctrl")) {
             // We're a newer Triton device
             mProductId = TRITON_BLE_PID;
         } else {
@@ -821,8 +1153,16 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
 
         BluetoothGatt g = mGatt;
         if (g != null) {
-            g.disconnect();
-            g.close();
+            disconnectGattSafely();
+            Context context = mManager != null ? mManager.getContext() : null;
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                    (context != null && context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED)) {
+            try {
+                g.close();
+            } catch (SecurityException e) {
+                Log.w(TAG, "Bluetooth permission not granted while closing controller", e);
+            }
+            }
             mGatt = null;
         }
         mManager = null;

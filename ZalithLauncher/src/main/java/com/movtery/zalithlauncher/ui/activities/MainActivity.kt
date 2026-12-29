@@ -23,6 +23,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.view.KeyEvent
 import android.view.WindowManager
 import android.widget.Toast
@@ -72,7 +73,7 @@ import com.movtery.zalithlauncher.ui.screens.main.MainScreen
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.LogShareMenu
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.LogShareMenuOperation
 import com.movtery.zalithlauncher.ui.screens.main.crashlogs.ShareLinkOperation
-import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
+import com.movtery.zalithlauncher.ui.theme.AstralLauncherTheme
 import com.movtery.zalithlauncher.ui.theme.feativals.FestivalEffects
 import com.movtery.zalithlauncher.ui.theme.showThemed
 import com.movtery.zalithlauncher.ui.toAndroidString
@@ -174,6 +175,13 @@ class MainActivity : BaseAppCompatActivity() {
      * 文件管理器事件监听
      */
     private var fmEventRegistrar: FileManagerEventRegistrar? = null
+
+    /**
+     * Whether an external-import confirmation dialog is currently showing.
+     * While it is, further external import requests are ignored instead of
+     * stacking more dialogs on top of it.
+     */
+    private var isExternalImportConfirmationShowing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -290,7 +298,7 @@ class MainActivity : BaseAppCompatActivity() {
         )
 
         setContent {
-            ZalithLauncherTheme(
+            AstralLauncherTheme(
                 backgroundViewModel = backgroundViewModel,
                 festivals = festivals
             ) {
@@ -680,17 +688,25 @@ class MainActivity : BaseAppCompatActivity() {
         return importing
     }
 
-    /**
-     * @return 是否已经触发了整合包导入程序
-     */
-    private fun handleModpackImport(intent: Intent): Boolean {
-        val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    private fun getImportUri(intent: Intent): Uri? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(EXTRA_IMPORT_URI, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(EXTRA_IMPORT_URI)
         }
-        if (uri != null) {
+    }
+
+    /**
+     * @return 是否已经触发了整合包导入程序
+     */
+    private fun handleModpackImport(intent: Intent): Boolean {
+        val uri = getImportUri(intent) ?: return false
+        // This entry point is only reached from an external intent
+        // (exported activity-alias -> SplashActivity), so the user must
+        // confirm before anything is imported. Imports started from the
+        // launcher UI do not go through here and are not gated.
+        confirmExternalImport(IMPORT_TYPE_MODPACK, uri) {
             modpackImportViewModel.import(
                 context = this@MainActivity,
                 uri = uri,
@@ -706,23 +722,127 @@ class MainActivity : BaseAppCompatActivity() {
                 }
             )
         }
-        return uri != null
+        return true
     }
 
     /**
      * @return 是否已经触发了控制布局导入程序
      */
     private fun handleControlsImport(intent: Intent): Boolean {
-        val uri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent.getParcelableExtra(EXTRA_IMPORT_URI, Uri::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent.getParcelableExtra(EXTRA_IMPORT_URI)
-        }
-        if (uri != null) {
+        val uri = getImportUri(intent) ?: return false
+        // External intent only, see handleModpackImport.
+        confirmExternalImport(IMPORT_TYPE_CONTROLS, uri) {
             importControlFiles(listOf(uri))
         }
-        return uri != null
+        return true
+    }
+
+    /**
+     * Ask the user to confirm an import requested by an external intent.
+     * [onConfirm] only runs if the user explicitly taps Import; cancelling,
+     * dismissing the dialog, or the activity going away imports nothing.
+     */
+    private fun confirmExternalImport(
+        type: String,
+        uri: Uri,
+        onConfirm: () -> Unit
+    ) {
+        if (isExternalImportConfirmationShowing) {
+            Logger.warning(TAG, "External import confirmation already showing, ignoring request")
+            return
+        }
+        isExternalImportConfirmationShowing = true
+
+        lifecycleScope.launch {
+            // Querying the provider can block, keep it off the main thread.
+            // Posting back to the main thread also means the dialog is
+            // shown after onCreate/onNewIntent has finished.
+            val fileName = withContext(Dispatchers.IO) {
+                resolveImportFileName(uri)
+            }
+            if (isFinishing || isDestroyed) {
+                isExternalImportConfirmationShowing = false
+                return@launch
+            }
+
+            val isModpack = type == IMPORT_TYPE_MODPACK
+            val titleRes = if (isModpack) {
+                R.string.import_modpack
+            } else {
+                R.string.control_manage_import
+            }
+            // Title and buttons reuse existing localized strings.
+            val messageRes = if (isModpack) {
+                R.string.external_import_confirm_message_modpack
+            } else {
+                R.string.external_import_confirm_message_controls
+            }
+            val message = buildString {
+                if (fileName != null) {
+                    append(getString(R.string.generic_file_name, fileName))
+                    append("\n\n")
+                }
+                append(getString(messageRes))
+            }
+
+            try {
+                val builder = MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle(titleRes)
+                    .setMessage(message)
+                    .setPositiveButton(R.string.generic_import) { dialog, _ ->
+                        dialog.dismiss()
+                        onConfirm()
+                    }
+                    .setNegativeButton(R.string.generic_cancel) { dialog, _ ->
+                        dialog.dismiss()
+                    }
+                builder.setOnDismissListener {
+                    isExternalImportConfirmationShowing = false
+                }
+                builder.showThemed()
+            } catch (e: Exception) {
+                // Fail closed: no dialog, no import.
+                isExternalImportConfirmationShowing = false
+                Logger.warning(TAG, "Failed to show external import confirmation: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Best-effort display name for an externally provided [uri], for the
+     * confirmation dialog only. The name is never used as a filesystem path.
+     */
+    private fun resolveImportFileName(uri: Uri): String? {
+        val displayName = try {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst()) {
+                    cursor.getString(index)
+                } else {
+                    null
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+
+        val rawName = displayName?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')
+            ?: return null
+
+        // The name comes from another app: strip control and bidi
+        // characters so it cannot spoof extra dialog text, and cap length.
+        val sanitized = rawName.filter { char ->
+            !char.isISOControl() && char !in '\u202A'..'\u202E' && char !in '\u2066'..'\u2069'
+        }.trim().take(120)
+
+        return sanitized.takeIf { it.isNotEmpty() }
     }
 
     override fun onResume() {

@@ -315,6 +315,8 @@
     <string name="download_assets_features_locale">Local</string>
     <string name="download_assets_features_models">Modelos</string>
     <string name="import_modpack">Importar ModPack</string>
+    <string name="external_import_confirm_message_modpack">Outro aplicativo, ou um arquivo que você abriu, solicitou a importação deste ModPack. Continue apenas se você confiar neste arquivo.</string>
+    <string name="external_import_confirm_message_controls">Outro aplicativo, ou um arquivo que você abriu, solicitou a importação deste layout do HUD. Continue apenas se você confiar neste arquivo.</string>
     <string name="import_modpack_tip">Você pode importar arquivos de modpacks locais. O launcher atualmente suporta estes formatos:</string>
     <string name="import_modpack_task_unpack">Importar e descompactar arquivo</string>
     <string name="import_modpack_task_parse">Analisar Modpack</string>
@@ -1406,4 +1408,13 @@
     <string name="favorites_item_unavailable">Indisponível</string>
     <string name="favorites_sort_follow_time">Tempo de acompanhamento</string>
     <string name="favorites_sort_title">Nome do Projeto</string>
+    <string name="download_category_server_plugins">Plugins de servidor</string>
+    <string name="home_add_version_card">Adicionar cartão à tela inicial</string>
+    <string name="home_version_card_deleted">Versão apagada</string>
+    <string name="home_version_card_inaccessible">Diretório do jogo inacessível</string>
+    <string name="versions_manage_import_offline">Importar arquivo offline</string>
+    <string name="versions_manage_offline_import_completed">Foram importadas %1$d versão(ões) e %2$d arquivo(s).</string>
+    <string name="versions_manage_offline_import_incomplete">Arquivo importado com dependências faltantes</string>
+    <string name="versions_manage_offline_imported_versions">Versões importadas</string>
+    <string name="versions_manage_offline_missing_dependencies">Dependências locais ausentes ou inválidas</string>
 </resources>

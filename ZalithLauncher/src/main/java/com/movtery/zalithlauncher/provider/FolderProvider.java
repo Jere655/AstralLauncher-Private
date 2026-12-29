@@ -39,6 +39,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 public class FolderProvider extends DocumentsProvider {
     public static final String COLUMN_MT_EXTRAS = "mt_extras";
@@ -91,17 +92,64 @@ public class FolderProvider extends DocumentsProvider {
     }
 
     /**
+     * Canonicalizes {@code candidate} and requires it to be the exposed root
+     * itself or strictly underneath it. This rejects ".." traversal in a
+     * document id as well as symlinks (at any depth) pointing outside the
+     * root, so open/delete/create/rename and the mt:* methods can never
+     * reach files outside {@link #androidDataDir}.
+     */
+    private File confineToRoot(File candidate, String docId) throws FileNotFoundException {
+        try {
+            String rootPath = androidDataDir.getCanonicalPath();
+            String candidatePath = candidate.getCanonicalPath();
+            if (!candidatePath.equals(rootPath)
+                    && !candidatePath.startsWith(rootPath + File.separator)) {
+                throw new FileNotFoundException(docId + " not found");
+            }
+            // Return the original (non-canonical) path so operations on a
+            // symlink inside the root act on the link itself (e.g. delete
+            // removes the link, not its in-root target).
+            return candidate;
+        } catch (FileNotFoundException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new FileNotFoundException(docId + " not found");
+        }
+    }
+
+    private boolean isRoot(File file) {
+        try {
+            return file.getCanonicalPath().equals(androidDataDir.getCanonicalPath());
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * A display name must be a single path segment: no separators, no
+     * "." / "..", not empty. Anything else would let create/rename escape
+     * the parent directory.
+     */
+    private static void validateDisplayName(String displayName) throws FileNotFoundException {
+        if (displayName == null || displayName.isEmpty()
+                || displayName.equals(".") || displayName.equals("..")
+                || displayName.indexOf('/') >= 0
+                || displayName.indexOf('\0') >= 0) {
+            throw new FileNotFoundException("Invalid display name: " + displayName);
+        }
+    }
+
+    /**
      * 返回null表示在根目录
      */
     private File getFileForDocId(String docId, boolean checkExists) throws FileNotFoundException {
         String filename = docId;
-        if (filename.startsWith(packageName)) {
-            filename = filename.substring(packageName.length());
+        if (filename.equals(packageName)) {
+            filename = "";
+        } else if (filename.startsWith(packageName + "/")) {
+            filename = filename.substring(packageName.length() + 1);
         } else {
             throw new FileNotFoundException(docId + " not found");
-        }
-        if (filename.startsWith("/")) {
-            filename = filename.substring(1);
         }
         if (filename.isEmpty()) {
             return null;
@@ -118,7 +166,7 @@ public class FolderProvider extends DocumentsProvider {
         }
         File f = null;
         if (type.equalsIgnoreCase("android_data") && androidDataDir != null) {
-            f = new File(androidDataDir, subPath);
+            f = confineToRoot(new File(androidDataDir, subPath), docId);
         }
         if (f == null) {
             throw new FileNotFoundException(docId + " not found");
@@ -220,9 +268,10 @@ public class FolderProvider extends DocumentsProvider {
 
     @Override
     public String createDocument(String parentDocumentId, String mimeType, String displayName) throws FileNotFoundException {
+        validateDisplayName(displayName);
         File parent = getFileForDocId(parentDocumentId);
         if (parent != null) {
-            File newFile = new File(parent, displayName);
+            File newFile = confineToRoot(new File(parent, displayName), parentDocumentId + "/" + displayName);
             int noConflictId = 2;
             while (newFile.exists()) {
                 newFile = new File(parent, displayName + " (" + noConflictId++ + ")");
@@ -247,7 +296,8 @@ public class FolderProvider extends DocumentsProvider {
     @Override
     public void deleteDocument(String documentId) throws FileNotFoundException {
         File file = getFileForDocId(documentId);
-        if (file == null || !deleteFile(file)) {
+        // Never recursively delete the exposed root itself.
+        if (file == null || isRoot(file) || !deleteFile(file)) {
             throw new FileNotFoundException("Failed to delete document " + documentId);
         }
     }
@@ -284,9 +334,10 @@ public class FolderProvider extends DocumentsProvider {
 
     @Override
     public String renameDocument(String documentId, String displayName) throws FileNotFoundException {
+        validateDisplayName(displayName);
         File file = getFileForDocId(documentId);
-        if (file != null) {
-            File target = new File(file.getParentFile(), displayName);
+        if (file != null && !isRoot(file)) {
+            File target = confineToRoot(new File(file.getParentFile(), displayName), documentId);
             if (file.renameTo(target)) {
                 int i = documentId.lastIndexOf('/', documentId.length() - 2);
                 return documentId.substring(0, i) + "/" + displayName;
@@ -299,8 +350,8 @@ public class FolderProvider extends DocumentsProvider {
     public String moveDocument(String sourceDocumentId, String sourceParentDocumentId, String targetParentDocumentId) throws FileNotFoundException {
         File sourceFile = getFileForDocId(sourceDocumentId);
         File targetDir = getFileForDocId(targetParentDocumentId);
-        if (sourceFile != null && targetDir != null) {
-            File targetFile = new File(targetDir, sourceFile.getName());
+        if (sourceFile != null && targetDir != null && !isRoot(sourceFile)) {
+            File targetFile = confineToRoot(new File(targetDir, sourceFile.getName()), targetParentDocumentId);
             if (!targetFile.exists() && sourceFile.renameTo(targetFile)) {
                 return targetParentDocumentId.endsWith("/") ? targetParentDocumentId + targetFile.getName() : targetParentDocumentId + "/" + targetFile.getName();
             }
@@ -316,7 +367,19 @@ public class FolderProvider extends DocumentsProvider {
 
     @Override
     public boolean isChildDocument(String parentDocumentId, String documentId) {
-        return documentId.startsWith(parentDocumentId);
+        if (parentDocumentId == null || documentId == null) {
+            return false;
+        }
+        String parent = parentDocumentId.endsWith("/")
+                ? parentDocumentId.substring(0, parentDocumentId.length() - 1)
+                : parentDocumentId;
+        // Reject traversal segments: "pkg/android_data/../x" is not a child
+        // of "pkg/android_data" even though it shares the prefix. Actual
+        // file access is additionally confined in getFileForDocId().
+        if (documentId.contains("/../") || documentId.endsWith("/..")) {
+            return false;
+        }
+        return documentId.equals(parent) || documentId.startsWith(parent + "/");
     }
 
     private static String getMimeType(File file) {
@@ -326,7 +389,7 @@ public class FolderProvider extends DocumentsProvider {
             final String name = file.getName();
             final int lastDot = name.lastIndexOf('.');
             if (lastDot >= 0) {
-                final String extension = name.substring(lastDot + 1).toLowerCase();
+                final String extension = name.substring(lastDot + 1).toLowerCase(Locale.ROOT);
                 final String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
                 if (mime != null) return mime;
             }
@@ -360,8 +423,9 @@ public class FolderProvider extends DocumentsProvider {
                     break;
                 }
                 case METHOD_SET_PERMISSIONS: {
+                    // Path confined by getFileForDocId(); root itself excluded.
                     File file = getFileForDocId(documentId);
-                    if (file == null) {
+                    if (file == null || isRoot(file)) {
                         out.putBoolean("result", false);
                     } else {
                         int permissions = extras.getInt("permissions");
@@ -376,14 +440,27 @@ public class FolderProvider extends DocumentsProvider {
                     break;
                 }
                 case METHOD_CREATE_SYMLINK: {
+                    // Link location is confined by getFileForDocId(); the link
+                    // target must also resolve inside the root. Creating a
+                    // symlink pointing outside the root is refused outright,
+                    // otherwise later SAF access through it would escape.
                     File file = getFileForDocId(documentId, false);
-                    if (file == null) {
+                    String path = extras.getString("path");
+                    if (file == null || path == null || path.isEmpty()) {
                         out.putBoolean("result", false);
+                        out.putString("message", "Invalid symlink path");
                     } else {
-                        String path = extras.getString("path");
                         try {
+                            File target = new File(path);
+                            if (!target.isAbsolute()) {
+                                target = new File(file.getParentFile(), path);
+                            }
+                            confineToRoot(target, documentId);
                             Os.symlink(path, file.getPath());
                             out.putBoolean("result", true);
+                        } catch (FileNotFoundException e) {
+                            out.putBoolean("result", false);
+                            out.putString("message", "Symlink target is outside the exposed root");
                         } catch (ErrnoException e) {
                             out.putBoolean("result", false);
                             out.putString("message", e.getMessage());
