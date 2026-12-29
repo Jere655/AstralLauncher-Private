@@ -38,6 +38,10 @@ import java.util.List;
 public class HIDDeviceManager {
     private static final String TAG = "hidapi";
     private static final String ACTION_USB_PERMISSION = "org.libsdl.app.USB_PERMISSION";
+    // Request code for the runtime BLUETOOTH_CONNECT permission. The host
+    // activity forwards its result to handleBluetoothPermissionResult().
+    public static final int BLUETOOTH_PERMISSION_REQUEST_CODE = 0xB1E;
+    private static boolean sBluetoothPermissionRequested = false;
 
     private static HIDDeviceManager sManager;
     private static int sManagerRefCount = 0;
@@ -69,6 +73,7 @@ public class HIDDeviceManager {
     private UsbManager mUsbManager;
     private Handler mHandler;
     private BluetoothManager mBluetoothManager;
+    private boolean mBluetoothInitialized = false;
     private List<BluetoothDevice> mLastBluetoothDevices;
 
     private final BroadcastReceiver mUsbBroadcast = new BroadcastReceiver() {
@@ -198,7 +203,14 @@ public class HIDDeviceManager {
         Log.i(TAG," No more devices connected.");
         */
 
-        // Register for USB broadcasts and permission completions
+        // Register for USB broadcasts and permission completions.
+        // RECEIVER_NOT_EXPORTED: ACTION_USB_PERMISSION is a custom action and
+        // must not be spoofable by other apps. This is safe because the
+        // permission PendingIntent in openDevice() is package-scoped
+        // (intent.setPackage(...)) and sent with this app's identity, and
+        // the ATTACHED/DETACHED system broadcasts are still delivered to
+        // not-exported receivers. ContextCompat handles the pre-API 33
+        // fallback (the flag overload only exists on API 33+).
         IntentFilter filter = new IntentFilter();
         filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
         filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
@@ -207,7 +219,7 @@ public class HIDDeviceManager {
                 mContext,
                 mUsbBroadcast,
                 filter,
-                androidx.core.content.ContextCompat.RECEIVER_EXPORTED
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
         );
 
         for (UsbDevice usbDevice : mUsbManager.getDeviceList().values()) {
@@ -378,27 +390,29 @@ public class HIDDeviceManager {
         }
     }
 
+    // Called by the host activity from onRequestPermissionsResult(). When the
+    // user grants BLUETOOTH_CONNECT, Bluetooth initialization runs right away
+    // instead of waiting for the next launch.
+    public static void handleBluetoothPermissionResult(int requestCode, int[] grantResults) {
+        if (requestCode != BLUETOOTH_PERMISSION_REQUEST_CODE || sManager == null) {
+            return;
+        }
+        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            sManager.initializeBluetooth();
+        } else {
+            Log.d(TAG, "BLUETOOTH_CONNECT permission denied; Bluetooth controllers disabled");
+        }
+    }
+
     private void initializeBluetooth() {
         Log.d(TAG, "Initializing Bluetooth");
 
-        if (Build.VERSION.SDK_INT >= 31 /* Android 12  */ &&
-            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH_CONNECT, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
-            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH_CONNECT");
-            // Ask for the runtime permission so Bluetooth controllers can be
-            // used on the next initialization once the user grants it.
-            if (mContext instanceof Activity) {
-                ((Activity) mContext).requestPermissions(
-                        new String[]{android.Manifest.permission.BLUETOOTH_CONNECT}, 0xB1E);
-            }
+        if (mBluetoothInitialized) {
             return;
         }
 
-        if (Build.VERSION.SDK_INT <= 30 /* Android 11.0 (R) */ &&
-            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
-            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH");
-            return;
-        }
-
+        // Check hardware support before asking for any permission, so users
+        // without Bluetooth LE are never prompted.
         if (!mContext.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
             Log.d(TAG, "Couldn't initialize Bluetooth, this version of Android does not support Bluetooth LE");
             return;
@@ -414,6 +428,31 @@ public class HIDDeviceManager {
         BluetoothAdapter btAdapter = mBluetoothManager.getAdapter();
         if (btAdapter == null) {
             // This device has Bluetooth support in the codebase, but has no available adapters.
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= 31 /* Android 12  */ &&
+            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH_CONNECT, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
+            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH_CONNECT");
+            // Ask once per process for the runtime permission; the host
+            // activity forwards the result to handleBluetoothPermissionResult().
+            if (!sBluetoothPermissionRequested && mContext instanceof Activity) {
+                sBluetoothPermissionRequested = true;
+                final Activity activity = (Activity) mContext;
+                activity.runOnUiThread(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) {
+                        activity.requestPermissions(
+                                new String[]{android.Manifest.permission.BLUETOOTH_CONNECT},
+                                BLUETOOTH_PERMISSION_REQUEST_CODE);
+                    }
+                });
+            }
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT <= 30 /* Android 11.0 (R) */ &&
+            mContext.getPackageManager().checkPermission(android.Manifest.permission.BLUETOOTH, mContext.getPackageName()) != PackageManager.PERMISSION_GRANTED) {
+            Log.d(TAG, "Couldn't initialize Bluetooth, missing android.permission.BLUETOOTH");
             return;
         }
 
@@ -457,9 +496,12 @@ public class HIDDeviceManager {
             //     }
             // }, 5000);
         }
+
+        mBluetoothInitialized = true;
     }
 
     private void shutdownBluetooth() {
+        mBluetoothInitialized = false;
         try {
             mContext.unregisterReceiver(mBluetoothBroadcast);
         } catch (Exception e) {
