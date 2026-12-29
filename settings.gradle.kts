@@ -24,8 +24,9 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ZalithLauncher"
-include(":ZalithLauncher")
+rootProject.name = "AstralLauncher"
+include(":AstralLauncher")
+project(":AstralLauncher").projectDir = file("ZalithLauncher")
 include(":LWJGL")
 include(":LWJGL:patches")
 project(":LWJGL:patches").projectDir = file("LWJGL/patches")

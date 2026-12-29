@@ -35,6 +35,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
 import java.nio.file.Files
 import java.util.Random
 import java.util.concurrent.ConcurrentHashMap
@@ -105,16 +106,22 @@ class StallRecoveryTest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
-            server.start()
+            with(TestTls) { server.useTestHttps() }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
 
+    private fun MockWebServer.ipv4Url(path: String): String =
+        url(path).toString().replace("localhost", "127.0.0.1")
+
     /** 读超时 1s、正文停摆 1.5s 的固定台架：一定在正文阶段触发读超时 */
     private fun stallingClient(protocols: List<Protocol>): OkHttpClient =
-        OkHttpClient.Builder()
-            .protocols(protocols)
-            .readTimeout(1000, TimeUnit.MILLISECONDS)
-            .build()
+        with(TestTls) {
+            OkHttpClient.Builder().trustTestTls()
+                .protocols(protocols)
+                .readTimeout(1000, TimeUnit.MILLISECONDS)
+                .build()
+        }
 
     /**
      * HTTP/1.1 单源永久停摆：超时记到源上触发熔断与软禁用，
@@ -125,7 +132,7 @@ class StallRecoveryTest {
         val server = startServer(StallingSource(stallMs = 1500))
         val target = File(newWorkDir(), "one.bin")
         val request = DownloadRequest(
-            urls = listOf(server.url("/one").toString()),
+            urls = listOf(server.ipv4Url("/one")),
             targetFile = target,
             expectedSize = payloadFor(1).size.toLong()
         )
@@ -159,7 +166,7 @@ class StallRecoveryTest {
         val server = startServer(StallingSource(stallMs = 1500))
         val target = File(newWorkDir(), "two.bin")
         val request = DownloadRequest(
-            urls = listOf(server.url("/two").toString()),
+            urls = listOf(server.ipv4Url("/two")),
             targetFile = target,
             expectedSize = payloadFor(2).size.toLong()
         )
@@ -196,7 +203,7 @@ class StallRecoveryTest {
 
         val requests = (0 until fileCount).map { index ->
             DownloadRequest(
-                urls = listOf(official.url("/$index").toString(), mirror.url("/$index").toString()),
+                urls = listOf(official.ipv4Url("/$index"), mirror.ipv4Url("/$index")),
                 targetFile = File(workDir, "f-$index.bin"),
                 expectedSize = payloadFor(index).size.toLong()
             )

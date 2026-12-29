@@ -28,6 +28,8 @@ import com.movtery.zalithlauncher.path.PathManager
 import com.movtery.zalithlauncher.ui.AndroidStringText
 import com.movtery.zalithlauncher.ui.androidText
 import com.movtery.zalithlauncher.utils.file.ensureParentDirectory
+import com.movtery.zalithlauncher.utils.file.requireSafeFileName
+import com.movtery.zalithlauncher.utils.file.resolveInside
 import com.movtery.zalithlauncher.utils.file.formatFileSize
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.network.downloadFileFromSources
@@ -61,8 +63,10 @@ fun downloadSingleForVersions(
     onFileCancelled: (zip: File, folder: File) -> Unit = { _, _ -> },
     submitError: (ErrorViewModel.ThrowableMessage) -> Unit
 ) {
-    val fileKey = version.platformSha1() ?: version.platformFileName()
-    val cacheFile = File(File(PathManager.DIR_CACHE, "assets"), fileKey)
+    val fileKey = requireSafeFileName(
+        version.platformSha1() ?: version.platformFileName()
+    )
+    val cacheFile = resolveInside(File(PathManager.DIR_CACHE, "assets"), fileKey)
 
     downloadSingleFile(
         version = version,
@@ -72,8 +76,10 @@ fun downloadSingleForVersions(
             task.updateProgress(-1f)
             task.updateMessage(androidText(R.string.download_assets_install_progress_installing, version.platformFileName()))
             versions.forEach { ver ->
-                val targetFolder = File(ver.getGameDir(), folder)
-                val targetFile = File(targetFolder, version.platformFileName())
+                val targetFolder = resolveInside(ver.getGameDir(), folder)
+                val targetFile = resolveInside(
+                    targetFolder, requireSafeFileName(version.platformFileName())
+                )
                 if (targetFile.exists() && !targetFile.delete()) throw IOException("Failed to properly delete the existing target file.")
                 cacheFile.copyTo(targetFile)
                 onFileCopied(targetFile, targetFolder) //文件已复制回调
@@ -92,8 +98,10 @@ fun downloadSingleForVersions(
         onCancel = {
             FileUtils.deleteQuietly(cacheFile)
             versions.forEach { ver ->
-                val targetFolder = File(ver.getGameDir(), folder)
-                val targetFile = File(targetFolder, version.platformFileName())
+                val targetFolder = resolveInside(ver.getGameDir(), folder)
+                val targetFile = resolveInside(
+                    targetFolder, requireSafeFileName(version.platformFileName())
+                )
                 if (targetFile.exists()) FileUtils.deleteQuietly(targetFile)
                 onFileCancelled(targetFile, targetFolder) //文件已取消回调
             }

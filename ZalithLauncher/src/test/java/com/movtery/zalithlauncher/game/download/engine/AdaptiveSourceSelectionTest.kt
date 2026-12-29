@@ -38,6 +38,7 @@ import java.security.MessageDigest
 import java.util.Random
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.net.InetAddress
 
 /** 镜像过载形态之一：建连正常但快速返回 5xx */
 private class OverloadedSource(private val code: Int) : Dispatcher() {
@@ -117,6 +118,9 @@ private fun payloadFor(index: Int): ByteArray {
 private fun sha1Of(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-1").digest(bytes).joinToString("") { "%02x".format(it) }
 
+private fun MockWebServer.ipv4Url(path: String): String =
+    url(path).toString().replace("localhost", "127.0.0.1")
+
 /**
  * 自适应选源回归：镜像病态（快速 5xx、持续低速、返回坏数据）时，
  * 主机级健康计数应让整批流量自动让位给健康的官方源，而不是每个文件都先向镜像交学费。
@@ -137,7 +141,8 @@ class AdaptiveSourceSelectionTest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
-            server.start()
+            with(TestTls) { server.useTestHttps() }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
 
@@ -150,7 +155,7 @@ class AdaptiveSourceSelectionTest {
 
         val requests = (0 until fileCount).map { index ->
             DownloadRequest(
-                urls = listOf(mirror.url("/$index").toString(), official.url("/$index").toString()),
+                urls = listOf(mirror.ipv4Url("/$index"), official.ipv4Url("/$index")),
                 targetFile = File(workDir, "f-$index.bin"),
                 expectedSize = payloadFor(index).size.toLong()
             )
@@ -159,9 +164,10 @@ class AdaptiveSourceSelectionTest {
         withTimeout(60_000) {
             BatchDownloader(
                 requests = requests,
-                maxConnections = 12,
+                // Keep one request in flight so the shared host circuit-breaker threshold is deterministic.
+                maxConnections = 1,
                 retryRounds = 1,
-                clientOverride = OkHttpClient()
+                clientOverride = TestTls.testClient()
             ).run()
         }
 
@@ -172,7 +178,7 @@ class AdaptiveSourceSelectionTest {
 
         val mirrorHits = (mirror.dispatcher as OverloadedSource).hits.get()
         //镜像只被首批请求探测过，主机熔断与失败排序让其余文件直达官方源
-        assertTrue("mirror hits should be bounded, got $mirrorHits", mirrorHits in 1..12)
+        assertTrue("mirror hits should stop at the shared circuit-breaker threshold, got $mirrorHits", mirrorHits in 1..HostHealth.TRIP_THRESHOLD)
     }
 
     @Test
@@ -183,7 +189,7 @@ class AdaptiveSourceSelectionTest {
         val target = File(newWorkDir(), "drip.bin")
 
         val request = DownloadRequest(
-            urls = listOf(dripping.url("/f.bin").toString(), healthy.url("/f.bin").toString()),
+            urls = listOf(dripping.ipv4Url("/f.bin"), healthy.ipv4Url("/f.bin")),
             targetFile = target,
             expectedSize = payload.size.toLong()
         )
@@ -194,9 +200,11 @@ class AdaptiveSourceSelectionTest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient.Builder()
-                    .readTimeout(10, TimeUnit.SECONDS)
-                    .build(),
+                client = with(TestTls) {
+                    OkHttpClient.Builder().trustTestTls()
+                        .readTimeout(10, TimeUnit.SECONDS)
+                        .build()
+                },
                 slowWindowNanos = 800_000_000L,
                 slowFloorBytesPerSec = 8L * 1024L
             ).download()
@@ -215,7 +223,7 @@ class AdaptiveSourceSelectionTest {
         val target = File(newWorkDir(), "corrupt.bin")
 
         val request = DownloadRequest(
-            urls = listOf(lyingMirror.url("/0").toString(), official.url("/0").toString()),
+            urls = listOf(lyingMirror.ipv4Url("/0"), official.ipv4Url("/0")),
             targetFile = target,
             sha1 = sha1Of(payload),
             expectedSize = payload.size.toLong()
@@ -227,7 +235,7 @@ class AdaptiveSourceSelectionTest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 

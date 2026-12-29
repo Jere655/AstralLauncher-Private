@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="terracotta_metadata_ver">تاۋ ۋا نۇسخىسى</string>
+    <string name="terracotta_metadata_ver">تاۋ ۋا نۇسخىسى: %s</string>
     <string name="terracotta_metadata_easytier_ver">EasyTierنۇسخىسى: %s</string>
     <string name="terracotta_easytier">EasyTierغا توغۇرلۇق</string>
     <string name="terracotta_terracotta">تاۋۋا بىرلەشمە ئويۇن | Terracotta</string>

@@ -1,7 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Only the app's own external files, internal files and internal cache can be
+  shared through FileProvider. The previous external-path "." root made the
+  whole shared storage shareable by URI grant. external-cache-path was
+  removed: nothing in the app uses getExternalCacheDir(), so no proven share
+  flow needs it. The remaining "." roots are required by proven flows:
+  external-files (file-manager share, logs, control layouts), files (game
+  directory under files/games, screenshots, latest log) and cache
+  (logs.zip created at the cache root).
+-->
 <paths>
     <external-files-path name="external_files_path" path="." />
-    <external-cache-path name="external_cache_path" path="." />
     <cache-path name="cache" path="." />
-    <external-path name="external" path="." />
+    <files-path name="files" path="." />
 </paths>

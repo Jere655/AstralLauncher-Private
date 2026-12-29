@@ -21,6 +21,7 @@ package com.movtery.zalithlauncher.ui.base
 import android.app.ActivityManager
 import android.os.Bundle
 import androidx.annotation.CallSuper
+import androidx.lifecycle.lifecycleScope
 import com.movtery.zalithlauncher.BuildKeys
 import com.movtery.zalithlauncher.context.refreshContext
 import com.movtery.zalithlauncher.game.account.AccountsManager
@@ -28,6 +29,8 @@ import com.movtery.zalithlauncher.game.path.GamePathManager
 import com.movtery.zalithlauncher.setting.loadAllSettings
 import com.movtery.zalithlauncher.utils.checkStoragePermissionsForInit
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 open class BaseAppCompatActivity : FullScreenAppCompatActivity() {
@@ -42,7 +45,11 @@ open class BaseAppCompatActivity : FullScreenAppCompatActivity() {
     @CallSuper
     override fun onResume() {
         super.onResume()
-        loadAllSettings(this, true)
+        // Settings reload does MMKV I/O and a system-service query: keep it off the main thread.
+        // Observable setting states update the UI when the reload lands.
+        lifecycleScope.launch(Dispatchers.IO) {
+            loadAllSettings(applicationContext, true)
+        }
         checkStoragePermissions()
         refreshTaskDescription()
     }

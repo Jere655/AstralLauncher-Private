@@ -29,6 +29,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.WorkerThread
 import androidx.compose.ui.graphics.Color.Companion.Transparent
 import androidx.compose.ui.graphics.toArgb
 import androidx.webkit.WebViewAssetLoader
@@ -88,6 +89,9 @@ class PlayerSkin(
             isVerticalScrollBarEnabled = false
             isHorizontalScrollBarEnabled = false
             webViewClient = object : WebViewClient() {
+                // Called on a background thread; WebViewAssetLoader requires
+                // a worker thread.
+                @WorkerThread
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     return assetLoader.shouldInterceptRequest(request.url)
                 }
@@ -95,6 +99,18 @@ class PlayerSkin(
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     onPageFinished()
+                }
+
+                override fun onRenderProcessGone(
+                    view: WebView?,
+                    detail: android.webkit.RenderProcessGoneDetail?
+                ): Boolean {
+                    webview = null
+                    if (view != null && view.isAttachedToWindow) {
+                        view.removeAllViews()
+                        view.destroy()
+                    }
+                    return true
                 }
             }
             webChromeClient = object : WebChromeClient() {

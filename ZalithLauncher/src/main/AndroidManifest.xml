@@ -9,8 +9,13 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
+    <!-- Legacy storage permissions, capped at the last API levels where
+         they have an effect; scoped storage / MANAGE_EXTERNAL_STORAGE
+         cover newer versions. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -22,6 +27,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS"/>
+    <!-- Bluetooth HID (Steam Controller over BLE): legacy permission up to
+         Android 11, runtime BLUETOOTH_CONNECT from Android 12. -->
+    <uses-permission android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
     <application
         android:name=".ZLApplication"
@@ -31,14 +41,14 @@
         android:icon="@mipmap/ic_launcher"
         android:label="${launcher_name}"
         android:roundIcon="@mipmap/ic_launcher_round"
-        android:theme="@style/AppTheme.ZalithLauncher"
+        android:theme="@style/AppTheme.AstralLauncher"
         android:appCategory="game"
         android:supportsRtl="true"
         android:isGame="true"
         android:allowBackup="true"
         android:hasFragileUserData="true"
         android:resizeableActivity="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:preserveLegacyExternalStorage="true"
         android:requestLegacyExternalStorage="true"
         android:allowNativeHeapPointerTagging="false"
@@ -109,23 +119,28 @@
 
         <activity
             android:name=".ui.activities.MainActivity"
+            android:exported="false"
             android:launchMode="singleTop"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation"
             android:screenOrientation="sensorLandscape" />
         <activity
             android:name=".ui.activities.ControlEditorActivity"
+            android:exported="false"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation"
             android:screenOrientation="sensorLandscape" />
         <activity
             android:name=".ui.activities.VMActivity"
+            android:exported="false"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation"
             android:process=":game"
             android:launchMode="standard"
             android:screenOrientation="sensorLandscape" />
         <activity android:name=".ui.activities.ErrorActivity"
+            android:exported="false"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|navigation"
             android:screenOrientation="sensorLandscape" />
         <activity android:name=".ui.activities.FatalErrorActivity"
+            android:exported="false"
             android:configChanges="keyboardHidden|orientation|screenSize|keyboard|navigation"
             android:theme="@style/Theme.Material3.DayNight.Dialog.Alert" />
 
@@ -161,6 +176,7 @@
         <service
             android:name=".game.download.jvm_server.JvmService"
             android:enabled="true"
+            android:exported="false"
             android:foregroundServiceType="specialUse"
             android:process=":jvm">
             <property
@@ -171,6 +187,7 @@
         <service
             android:name=".game.launch.GameService"
             android:enabled="true"
+            android:exported="false"
             android:foregroundServiceType="specialUse"
             android:process=":game">
             <property

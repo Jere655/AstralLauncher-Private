@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config xmlns:tools="http://schemas.android.com/tools">
-    <base-config
-        cleartextTrafficPermitted="true"
-        tools:ignore="InsecureBaseConfiguration" />
+    <!-- Cleartext HTTP is disabled app-wide: downloads, auth and API
+         traffic must use HTTPS. Add a domain-config exception here only
+         with a documented, reviewed justification. -->
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>

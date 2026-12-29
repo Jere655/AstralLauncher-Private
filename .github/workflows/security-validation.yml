@@ -1,0 +1,106 @@
+name: Security PR validation
+
+on:
+  push:
+    branches:
+      - "fix/security-*"
+      - "fix/propagate-*"
+  pull_request:
+    branches:
+      - "main"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jvm-tests:
+    name: JVM unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "15859902"
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          add-job-summary: "on-failure"
+      - name: Run JVM unit tests
+        run: ./gradlew :AstralLauncher:testDebugUnitTest --stacktrace
+      - name: Upload JVM test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jvm-test-results
+          path: |
+            ZalithLauncher/build/test-results/
+            ZalithLauncher/build/reports/tests/
+          if-no-files-found: warn
+
+  android-lint:
+    name: Android Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "15859902"
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          add-job-summary: "on-failure"
+      - name: Run Android Lint
+        run: ./gradlew :AstralLauncher:lintDebug --stacktrace
+      - name: Upload Android Lint reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-reports
+          path: ZalithLauncher/build/reports/
+          if-no-files-found: warn
+
+  debug-arm64:
+    name: Debug APK ARM64
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: "15859902"
+          accept-android-sdk-licenses: true
+          packages: "platform-tools platforms;android-37.2 build-tools;35.0.0 ndk;28.2.13676358"
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          add-job-summary: "on-failure"
+      - name: Assemble Debug APK (ARM64)
+        run: ./gradlew :AstralLauncher:assembleDebug -Darch=arm64 --stacktrace
+      - name: Upload ARM64 Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-debug-arm64
+          path: ZalithLauncher/build/outputs/apk/debug/*.apk
+          if-no-files-found: error

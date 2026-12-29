@@ -41,6 +41,7 @@ private const val TAG = "JVMSocketServer"
 object JVMSocketServer {
     private lateinit var ip: String
     private var port: Int = PROCESS_SERVICE_PORT
+    private lateinit var token: String
 
     private var scope: CoroutineScope? = null
     private var packet: DatagramPacket? = null
@@ -53,12 +54,14 @@ object JVMSocketServer {
         private set
 
     fun start(
+        token: String,
         ip: String = "127.0.0.1",
         port: Int = PROCESS_SERVICE_PORT,
         onReceive: suspend (receiveMsg: String) -> Unit
     ) {
         this.ip = ip
         this.port = port
+        this.token = token
         //清空上一轮的接收结果，防止陈旧退出码被当作本轮结果消费
         receiveMsg = null
 
@@ -97,7 +100,15 @@ object JVMSocketServer {
                 try {
                     ensureActive()
                     socket!!.receive(packet)
-                    val receiveMsg = String(packet!!.data, packet!!.offset, packet!!.length)
+                    val rawMsg = String(packet!!.data, packet!!.offset, packet!!.length)
+                    // Loopback UDP is reachable by every local app:
+                    // only the per-run token proves this datagram came
+                    // from our own :jvm service.
+                    val receiveMsg = JvmExitCode.decode(rawMsg, token)
+                    if (receiveMsg == null) {
+                        Logger.warning(TAG, "Ignoring unauthenticated datagram")
+                        continue
+                    }
                     Logger.info(TAG, "receive msg: $receiveMsg")
                     this@JVMSocketServer.receiveMsg = receiveMsg
                     onReceive(receiveMsg)

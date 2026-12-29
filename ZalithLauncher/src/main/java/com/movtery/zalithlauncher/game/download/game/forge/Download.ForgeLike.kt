@@ -61,10 +61,14 @@ fun getForgeLikeDownloadTask(
                     task.clearSpeed()
                 }
             ) { report ->
+                // No publisher hash is available for Forge/NeoForge
+                // installers: HTTPS is enforced centrally and the size is
+                // capped. Residual risk documented in the security PR.
                 downloadFileFromSources(
                     urls = url.mapBMCLMirrorUrls(),
                     outputFile = targetTempInstaller,
-                    sizeCallback = report
+                    sizeCallback = report,
+                    maxBytes = 512L * 1024 * 1024
                 )
             }
         }

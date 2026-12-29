@@ -46,7 +46,8 @@ fun getCleanroomDownloadTask(
                 downloadFile(
                     url = cleanroomVersion.installerUrl,
                     outputFile = targetTempInstaller,
-                    sizeCallback = report
+                    sizeCallback = report,
+                    maxBytes = 512L * 1024 * 1024
                 )
             }
         }

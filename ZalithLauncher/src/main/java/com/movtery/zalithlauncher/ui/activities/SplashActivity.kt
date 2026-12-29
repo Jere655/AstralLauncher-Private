@@ -41,7 +41,7 @@ import com.movtery.zalithlauncher.components.jre.UnpackJreTask
 import com.movtery.zalithlauncher.setting.AllSettings
 import com.movtery.zalithlauncher.ui.base.BaseAppCompatActivity
 import com.movtery.zalithlauncher.ui.screens.splash.SplashScreen
-import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
+import com.movtery.zalithlauncher.ui.theme.AstralLauncherTheme
 import com.movtery.zalithlauncher.ui.theme.backgroundColor
 import com.movtery.zalithlauncher.ui.theme.onBackgroundColor
 import com.movtery.zalithlauncher.utils.logging.Logger
@@ -84,7 +84,7 @@ class SplashActivity : BaseAppCompatActivity() {
         }
 
         setContent {
-            ZalithLauncherTheme {
+            AstralLauncherTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = backgroundColor(),

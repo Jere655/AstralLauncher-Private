@@ -24,7 +24,11 @@ import java.util.concurrent.atomic.AtomicLong
  * 单个文件内部的分段链表：每段的右边界由后继段的起点隐式定义，
  * 运行中可在任意段的剩余区间中部插入新段（动态分块）。
  */
-class SegmentChain(initialSize: Long) {
+class SegmentChain(
+    initialSize: Long,
+    /** Hard ceiling: declared totals above this are rejected outright. */
+    private val maxBytes: Long = MAX_DOWNLOAD_BYTES
+) {
     inner class Segment(
         @JvmField val start: Long,
         next: Segment?
@@ -56,8 +60,9 @@ class SegmentChain(initialSize: Long) {
 
     val first: Segment get() = head
 
-    /** 末尾分段的右边界：大小未知时视为无穷远 */
-    fun tailEnd(): Long = if (totalSize < 0) Long.MAX_VALUE else totalSize
+    /** 末尾分段的右边界：大小未知时以硬上限为界，绝不无界写入 */
+    fun tailEnd(): Long =
+        if (totalSize < 0) maxBytes else minOf(totalSize, maxBytes)
 
     fun snapshot(): List<Segment> {
         val result = ArrayList<Segment>(4)
@@ -86,7 +91,7 @@ class SegmentChain(initialSize: Long) {
         val tail = tailEnd()
         return snapshot().filter {
             val end = it.endOr(tail)
-            if (end == Long.MAX_VALUE) !eof else it.position() < end
+            if (totalSize < 0) !eof else it.position() < end
         }
     }
 
@@ -101,6 +106,11 @@ class SegmentChain(initialSize: Long) {
      * （例如启动器替换库版本后未同步大小的场景），最终完整性由 sha1 兜底。
      */
     fun adoptTotal(total: Long) {
+        if (total > maxBytes) {
+            throw IllegalArgumentException(
+                "Server declared $total bytes, above the $maxBytes byte limit"
+            )
+        }
         if (total > 0 && total != totalSize) totalSize = total
     }
 

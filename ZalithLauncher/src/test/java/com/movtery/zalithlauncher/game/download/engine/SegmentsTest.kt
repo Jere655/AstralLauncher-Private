@@ -114,3 +114,48 @@ class SegmentChainTest {
         assertFalse(chain.isComplete())
     }
 }
+
+/**
+ * Download size ceilings added with the security fixes: unknown-size
+ * streams are bounded and declared totals above the cap are rejected.
+ */
+class DownloadCapTest {
+
+    @org.junit.Test
+    fun `unknown size downloads are bounded by the cap`() {
+        val chain = SegmentChain(initialSize = -1L, maxBytes = 1_000L)
+        org.junit.Assert.assertEquals(1_000L, chain.tailEnd())
+    }
+
+    @org.junit.Test
+    fun `declared totals above the cap are rejected`() {
+        val chain = SegmentChain(initialSize = -1L, maxBytes = 1_000L)
+        try {
+            chain.adoptTotal(1_001L)
+            org.junit.Assert.fail("Expected IllegalArgumentException above the cap")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+        chain.adoptTotal(1_000L)
+        org.junit.Assert.assertEquals(1_000L, chain.tailEnd())
+    }
+
+    @org.junit.Test
+    fun `download requests reject non http schemes and bad caps`() {
+        val target = java.io.File("target.jar")
+        for (bad in listOf("file:///etc/passwd", "ftp://example.com/x")) {
+            try {
+                DownloadRequest(listOf(bad), target)
+                org.junit.Assert.fail("Expected IllegalArgumentException for url: $bad")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+        }
+        try {
+            DownloadRequest(listOf("https://example.com/x"), target, maxBytes = 0)
+            org.junit.Assert.fail("Expected IllegalArgumentException for maxBytes = 0")
+        } catch (_: IllegalArgumentException) {
+            // expected
+        }
+    }
+}

@@ -31,6 +31,8 @@ import com.movtery.zalithlauncher.game.versioninfo.models.VersionManifest.Versio
 import com.movtery.zalithlauncher.utils.classes.Quadruple
 import com.movtery.zalithlauncher.utils.file.ensureDirectory
 import com.movtery.zalithlauncher.utils.file.ensureParentDirectory
+import com.movtery.zalithlauncher.utils.file.requireSafeFileName
+import com.movtery.zalithlauncher.utils.file.resolveInside
 import com.movtery.zalithlauncher.utils.string.isNotEmptyOrBlank
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -58,11 +60,17 @@ class BaseMinecraftDownloader(
         return versionManifest.versions.find { it.id == version }
     }
 
-    fun getVersionJsonPath(version: String, mcFolder: File = versionsTarget) =
-        File(mcFolder, "$version/$version.json".replace("/", File.separator)).ensureParentDirectory()
+    fun getVersionJsonPath(version: String, mcFolder: File = versionsTarget): File {
+        val safeVersion = requireSafeFileName(version)
+        return resolveInside(mcFolder, "$safeVersion/$safeVersion.json")
+            .ensureParentDirectory()
+    }
 
-    fun getVersionJarPath(version: String, mcFolder: File = versionsTarget) =
-        File(mcFolder, "$version/$version.jar".replace("/", File.separator)).ensureParentDirectory()
+    fun getVersionJarPath(version: String, mcFolder: File = versionsTarget): File {
+        val safeVersion = requireSafeFileName(version)
+        return resolveInside(mcFolder, "$safeVersion/$safeVersion.jar")
+            .ensureParentDirectory()
+    }
 
     /**
      * 创建版本 Json
@@ -95,7 +103,9 @@ class BaseMinecraftDownloader(
         assetIndexTarget: File,
         gameManifest: GameManifest
     ): AssetIndexJson? {
-        val indexFile = File(assetIndexTarget, "${gameManifest.assets}.json")
+        val indexFile = resolveInside(
+            assetIndexTarget, "${requireSafeFileName(gameManifest.assets)}.json"
+        )
         return gameManifest.assetIndex?.let { assetIndex ->
             downloadAndParseJson(
                 targetFile = indexFile,
@@ -135,10 +145,12 @@ class BaseMinecraftDownloader(
 
             val hashedPath = "${objectInfo.hash.substring(0, 2)}/${objectInfo.hash}"
             val targetPath = if (assetIndex.isMapToResources) resourcesTargetDir else assetsTargetDir
+            // Asset keys come from a remote index: confine them to the
+            // assets/resources root before scheduling any write.
             val targetFile: File = if (assetIndex.isVirtual || assetIndex.isMapToResources) {
-                File(targetPath, path)
+                resolveInside(targetPath, path)
             } else {
-                File(targetPath, "objects/${hashedPath}".replace("/", File.separator))
+                resolveInside(targetPath, "objects/$hashedPath")
             }
             scheduleDownload("$MINECRAFT_RES$hashedPath".mapBMCLMirrorUrls(), objectInfo.hash, targetFile, objectInfo.size)
         }
@@ -180,7 +192,10 @@ class BaseMinecraftDownloader(
                     Quadruple(library.sha1, url, library.size, isDownloadable)
                 }
 
-                scheduleDownload(url.mapBMCLMirrorUrls(), sha1, File(targetDir, artifactPath), size, isDownloadable)
+                scheduleDownload(
+                    url.mapBMCLMirrorUrls(), sha1,
+                    resolveInside(targetDir, artifactPath), size, isDownloadable
+                )
             }
         }
     }

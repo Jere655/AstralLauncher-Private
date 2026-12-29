@@ -24,7 +24,6 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
-import okhttp3.OkHttpClient
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -32,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.net.InetAddress
 import java.nio.file.Files
 import java.util.Random
 import java.util.concurrent.atomic.AtomicInteger
@@ -74,9 +74,13 @@ class BatchDownloaderE2ETest {
     private fun startServer(): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = StaticSource()
-            server.start()
+            with(TestTls) { server.useTestHttps() }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
+
+    private fun MockWebServer.ipv4Url(path: String): String =
+        url(path).toString().replace("localhost", "127.0.0.1")
 
     @Test
     fun `mixed small files all complete with accurate counters`() = runBlocking {
@@ -86,7 +90,7 @@ class BatchDownloaderE2ETest {
 
         val requests = (0 until 24).map { index ->
             DownloadRequest(
-                urls = listOf(primary.url("/$index").toString(), mirror.url("/$index").toString()),
+                urls = listOf(primary.ipv4Url("/$index"), mirror.ipv4Url("/$index")),
                 targetFile = File(workDir, "file-$index.bin"),
                 sha1 = null,
                 expectedSize = StaticSource.payloadFor(index).size.toLong(),
@@ -103,7 +107,7 @@ class BatchDownloaderE2ETest {
                 requests = requests,
                 maxConnections = 12,
                 retryRounds = 1,
-                clientOverride = OkHttpClient()
+                clientOverride = TestTls.testClient()
             )
             batch.onUpdate = { }
             batch.onFileSuccess = { request ->

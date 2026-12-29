@@ -32,8 +32,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import okhttp3.OkHttpClient
 import java.io.File
+import java.net.InetAddress
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Random
@@ -157,9 +157,13 @@ class FileDownloaderE2ETest {
     private fun startServer(dispatcher: Dispatcher): MockWebServer =
         MockWebServer().also { server ->
             server.dispatcher = dispatcher
-            server.start()
+            with(TestTls) { server.useTestHttps() }
+            server.start(InetAddress.getByName("127.0.0.1"), 0)
             servers += server
         }
+
+    private fun MockWebServer.ipv4Url(path: String): String =
+        url(path).toString().replace("localhost", "127.0.0.1")
 
     private fun engineRequest(targetName: String, vararg urls: String, sha1: String? = null): Pair<DownloadRequest, File> {
         val target = File(newWorkDir(), targetName)
@@ -173,7 +177,7 @@ class FileDownloaderE2ETest {
     fun `large file downloads through multiple ranged connections`() = runBlocking {
         val source = FakeSource(payload, throttleBytesPerSecond = 320_000L)
         val server = startServer(source)
-        val (request, target) = engineRequest("chunked.bin", server.url("/file.bin").toString(), sha1 = sha1HexOf(payload))
+        val (request, target) = engineRequest("chunked.bin", server.ipv4Url("/file.bin"), sha1 = sha1HexOf(payload))
 
         withTimeout(TEST_TIMEOUT_MS) {
             FileDownloader(
@@ -182,7 +186,7 @@ class FileDownloaderE2ETest {
                 stats = DownloadStats(),
                 allowExtraConnection = { true },
                 maxWorkersPerFile = 6,
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -195,7 +199,7 @@ class FileDownloaderE2ETest {
     fun `falls back to whole-file streaming when server ignores Range`() = runBlocking {
         val source = FakeSource(payload, ignoreRange = true)
         val server = startServer(source)
-        val (request, target) = engineRequest("norange.bin", server.url("/file.bin").toString())
+        val (request, target) = engineRequest("norange.bin", server.ipv4Url("/file.bin"))
 
         withTimeout(TEST_TIMEOUT_MS) {
             FileDownloader(
@@ -203,7 +207,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(8),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -219,8 +223,8 @@ class FileDownloaderE2ETest {
         val healthyServer = startServer(healthy)
         val (request, target) = engineRequest(
             "failover.bin",
-            brokenServer.url("/file.bin").toString(),
-            healthyServer.url("/file.bin").toString()
+            brokenServer.ipv4Url("/file.bin"),
+            healthyServer.ipv4Url("/file.bin")
         )
 
         withTimeout(TEST_TIMEOUT_MS) {
@@ -229,7 +233,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(8),
                 stats = DownloadStats(),
                 allowExtraConnection = { true },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -241,7 +245,7 @@ class FileDownloaderE2ETest {
     fun `fresh download must not carry a range header`() = runBlocking {
         val source = RangeRejectingSource(payload)
         val server = startServer(source)
-        val (request, target) = engineRequest("no-range.bin", server.url("/file.bin").toString(), sha1 = sha1HexOf(payload))
+        val (request, target) = engineRequest("no-range.bin", server.ipv4Url("/file.bin"), sha1 = sha1HexOf(payload))
 
         withTimeout(TEST_TIMEOUT_MS) {
             FileDownloader(
@@ -249,7 +253,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(8),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -259,14 +263,14 @@ class FileDownloaderE2ETest {
     @Test
     fun `unknown size streams till eof`() = runBlocking {
         val server = startServer(FakeSource(payload))
-        val (_, target) = engineRequest("unknown.bin", server.url("/file.bin").toString())
+        val (_, target) = engineRequest("unknown.bin", server.ipv4Url("/file.bin"))
         val unknownSizeRequest = DownloadRequest(
-            urls = listOf(server.url("/file.bin").toString()),
+            urls = listOf(server.ipv4Url("/file.bin")),
             targetFile = target
         )
 
         withTimeout(TEST_TIMEOUT_MS) {
-            DownloadEngine.download(request = unknownSizeRequest, client = OkHttpClient())
+            DownloadEngine.download(request = unknownSizeRequest, client = TestTls.testClient())
         }
 
         assertArrayEquals(payload, target.readBytes())
@@ -276,9 +280,9 @@ class FileDownloaderE2ETest {
     @Test
     fun `stale smaller declared size heals from range probe`() = runBlocking {
         val server = startServer(FakeSource(payload))
-        val (_, target) = engineRequest("stale-size.bin", server.url("/file.bin").toString(), sha1 = sha1HexOf(payload))
+        val (_, target) = engineRequest("stale-size.bin", server.ipv4Url("/file.bin"), sha1 = sha1HexOf(payload))
         val staleRequest = DownloadRequest(
-            urls = listOf(server.url("/file.bin").toString()),
+            urls = listOf(server.ipv4Url("/file.bin")),
             targetFile = target,
             sha1 = sha1HexOf(payload),
             expectedSize = (payload.size - 10_080L)
@@ -290,7 +294,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 
@@ -307,7 +311,7 @@ class FileDownloaderE2ETest {
 
         val target = File(newWorkDir(), "spliced.bin")
         val request = DownloadRequest(
-            urls = listOf(serverA.url("/f").toString(), serverB.url("/f").toString()),
+            urls = listOf(serverA.ipv4Url("/f"), serverB.ipv4Url("/f")),
             targetFile = target,
             sha1 = sha1HexOf(payload),
             expectedSize = payload.size.toLong()
@@ -319,7 +323,7 @@ class FileDownloaderE2ETest {
                 connections = Semaphore(4),
                 stats = DownloadStats(),
                 allowExtraConnection = { false },
-                client = OkHttpClient()
+                client = TestTls.testClient()
             ).download()
         }
 

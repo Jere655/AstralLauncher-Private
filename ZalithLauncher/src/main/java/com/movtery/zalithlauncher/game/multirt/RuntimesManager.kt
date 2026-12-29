@@ -22,9 +22,17 @@ import android.system.Os
 import com.movtery.zalithlauncher.R
 import com.movtery.zalithlauncher.components.jre.Jre
 import com.movtery.zalithlauncher.path.PathManager
+import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_ENTRIES
+import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_ENTRY_BYTES
+import com.movtery.zalithlauncher.utils.file.MAX_ARCHIVE_TOTAL_BYTES
 import com.movtery.zalithlauncher.utils.file.child
+import com.movtery.zalithlauncher.utils.file.copyToWithLimit
 import com.movtery.zalithlauncher.utils.file.ensureDirectory
+import com.movtery.zalithlauncher.utils.file.isArchiveRootEntry
 import com.movtery.zalithlauncher.utils.file.ensureParentDirectory
+import com.movtery.zalithlauncher.utils.file.requireSafeFileName
+import com.movtery.zalithlauncher.utils.file.resolveInside
+import com.movtery.zalithlauncher.utils.file.resolveLinkInside
 import com.movtery.zalithlauncher.utils.logging.Logger
 import com.movtery.zalithlauncher.utils.math.findNearestPositive
 import com.movtery.zalithlauncher.utils.string.compareVersion
@@ -35,11 +43,11 @@ import kotlinx.coroutines.withContext
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.xz.XZCompressorInputStream
 import org.apache.commons.io.FileUtils
-import org.apache.commons.io.IOUtils
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "RuntimesManager"
@@ -129,7 +137,10 @@ object RuntimesManager {
         name: String,
         updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
-        val dest = RUNTIME_FOLDER.child(name)
+        // The name comes from a file picker / content provider: it must be a
+        // single segment, otherwise deleteDirectory below could be aimed
+        // outside the runtimes folder.
+        val dest = RUNTIME_FOLDER.child(requireSafeFileName(name))
         try {
             if (dest.exists()) FileUtils.deleteDirectory(dest)
             uncompressTarXZ(inputStream, dest, updateProgress)
@@ -192,7 +203,7 @@ object RuntimesManager {
         binPackVersion: String,
         updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
-        val dest = RUNTIME_FOLDER.child(name)
+        val dest = RUNTIME_FOLDER.child(requireSafeFileName(name))
         try {
             if (dest.exists()) FileUtils.deleteDirectory(dest)
             installRuntimeNoRemove(universalFileInputStream, dest, updateProgress)
@@ -225,7 +236,8 @@ object RuntimesManager {
 
     @Throws(IOException::class)
     fun removeRuntime(name: String) {
-        val dest: File = RUNTIME_FOLDER.child(name).takeIf { it.exists() } ?: return
+        val dest: File = RUNTIME_FOLDER.child(requireSafeFileName(name))
+            .takeIf { it.exists() } ?: return
         FileUtils.deleteDirectory(dest)
         cache.remove(name)
     }
@@ -291,29 +303,84 @@ object RuntimesManager {
         updateProgress: (Int, Array<Any>) -> Unit = { _, _ -> }
     ) = withContext(Dispatchers.IO) {
         dest.ensureDirectory()
-        val buffer = ByteArray(8192)
 
+        var entryCount = 0
+        var totalBytes = 0L
         TarArchiveInputStream(XZCompressorInputStream(inputStream)).use { tarIn ->
             generateSequence { tarIn.nextEntry }.forEach { tarEntry ->
                 ensureActive()
+                if (++entryCount > MAX_ARCHIVE_ENTRIES) {
+                    throw IOException("Runtime archive has too many entries")
+                }
                 val tarEntryName = tarEntry.name
+                // Tarballs commonly contain a "./" root entry: no content,
+                // skip it instead of failing the whole import.
+                if (isArchiveRootEntry(tarEntryName)) return@forEach
                 updateProgress(R.string.generic_unpacking, arrayOf(tarEntryName))
 
-                val destPath = File(dest, tarEntryName).ensureParentDirectory()
+                // Tar Slip protection: entry names are attacker-controlled.
+                // Reject absolute/traversing names and anything that would
+                // be written through a symlink escaping the runtime folder.
+                val destPath = resolveInside(dest, tarEntryName)
+                val parent = destPath.parentFile
+                    ?: throw IOException("Runtime entry has no parent: $tarEntryName")
+                parent.ensureDirectory()
+                // Re-check after creating parents: a symlink planted by an
+                // earlier entry must not redirect this write outside dest.
+                resolveInside(dest, tarEntryName)
 
                 when {
-                    tarEntry.isSymbolicLink -> try {
-                        if (destPath.exists()) destPath.delete()
-                        Os.symlink(tarEntry.linkName, destPath.absolutePath)
-                    } catch (e: Throwable) {
-                        Logger.warning(TAG, "Failed to create symbolic link: ${destPath.absolutePath} -> ${tarEntry.linkName} (${e.message})")
+                    tarEntry.isSymbolicLink -> {
+                        // Only links that stay inside the runtime are allowed
+                        // (a JRE legitimately links within its own tree).
+                        resolveLinkInside(dest, parent, tarEntry.linkName)
+                        try {
+                            if (destPath.exists() || Files.isSymbolicLink(destPath.toPath())) {
+                                destPath.delete()
+                            }
+                            Os.symlink(tarEntry.linkName, destPath.absolutePath)
+                        } catch (e: Throwable) {
+                            Logger.warning(TAG, "Failed to create symbolic link: ${destPath.absolutePath} -> ${tarEntry.linkName} (${e.message})")
+                        }
+                    }
+
+                    tarEntry.isLink -> {
+                        // Hard link: copy the already-extracted target, but
+                        // only when it also lives inside the runtime folder.
+                        val linkTarget = resolveLinkInside(dest, dest, tarEntry.linkName)
+                        if (!linkTarget.isFile) {
+                            throw IOException("Hard link target not extracted yet: ${tarEntry.linkName}")
+                        }
+                        if (Files.isSymbolicLink(destPath.toPath())) destPath.delete()
+                        totalBytes += linkTarget.inputStream().use { input ->
+                            FileOutputStream(destPath).use { os ->
+                                input.copyToWithLimit(
+                                    os,
+                                    minOf(MAX_ARCHIVE_ENTRY_BYTES, MAX_ARCHIVE_TOTAL_BYTES - totalBytes)
+                                )
+                            }
+                        }
                     }
 
                     tarEntry.isDirectory -> destPath.ensureDirectory()
-                    !destPath.exists() || destPath.length() != tarEntry.size ->
-                        FileOutputStream(destPath).use { os ->
-                            IOUtils.copyLarge(tarIn, os, buffer)
+                    else -> {
+                        if (Files.isSymbolicLink(destPath.toPath())) destPath.delete()
+                        if (!destPath.exists() || destPath.length() != tarEntry.size) {
+                            totalBytes += FileOutputStream(destPath).use { os ->
+                                tarIn.copyToWithLimit(
+                                    os,
+                                    minOf(MAX_ARCHIVE_ENTRY_BYTES, MAX_ARCHIVE_TOTAL_BYTES - totalBytes)
+                                )
+                            }
+                        } else {
+                            // Already extracted with the expected size: still
+                            // account for it against the total budget.
+                            totalBytes += tarEntry.size.coerceAtLeast(0L)
+                            if (totalBytes > MAX_ARCHIVE_TOTAL_BYTES) {
+                                throw IOException("Runtime archive exceeds the maximum decompressed size")
+                            }
                         }
+                    }
                 }
             }
         }

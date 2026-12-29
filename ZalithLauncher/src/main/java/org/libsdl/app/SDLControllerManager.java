@@ -990,6 +990,7 @@ class SDLGenericMotionListener_API26 extends SDLGenericMotionListener_API24 {
 
 class SDLGenericMotionListener_API29 extends SDLGenericMotionListener_API26 {
     @Override
+    @androidx.annotation.RequiresApi(29)
     int getPenDeviceType(InputDevice penDevice)
     {
         if (penDevice == null) {

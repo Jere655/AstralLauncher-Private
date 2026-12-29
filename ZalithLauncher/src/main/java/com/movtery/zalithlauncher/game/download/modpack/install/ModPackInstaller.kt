@@ -198,7 +198,8 @@ class ModPackInstaller(
                     iconUrl?.let { iconUrl ->
                         downloadFile(
                             url = iconUrl,
-                            outputFile = tempIconFile
+                            outputFile = tempIconFile,
+                            maxBytes = 16L * 1024 * 1024
                         )
                     }
                 }

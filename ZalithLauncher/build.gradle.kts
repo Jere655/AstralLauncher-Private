@@ -13,7 +13,7 @@ plugins {
     id("com.movtery.buildkeys")
 }
 
-val zalithPackageName = "com.movtery.zalithlauncher"
+val astralPackageName = "com.movtery.zalithlauncher"
 val launcherAPPName = project.findProperty("launcher_app_name") as? String ?: error("The \"launcher_app_name\" property is not set in gradle.properties.")
 val launcherName = project.findProperty("launcher_name") as? String ?: error("The \"launcher_name\" property is not set in gradle.properties.")
 val launcherShortName = project.findProperty("launcher_short_name") as? String ?: error("The \"launcher_short_name\" property is not set in gradle.properties.")
@@ -23,8 +23,20 @@ val launcherVersionCode = (project.findProperty("launcher_version_code") as? Str
 val launcherVersionName = project.findProperty("launcher_version_name") as? String ?: error("The \"launcher_version_name\" property is not set in gradle.properties.")
 
 val defaultOAuthClientID = project.findProperty("oauth_client_id") as? String
-val defaultStorePassword = project.findProperty("default_store_password") as? String ?: error("The \"default_store_password\" property is not set in gradle.properties.")
-val defaultKeyPassword = project.findProperty("default_key_password") as? String ?: error("The \"default_key_password\" property is not set in gradle.properties.")
+val defaultStorePassword = project.findProperty("default_store_password") as? String
+val defaultKeyPassword = project.findProperty("default_key_password") as? String
+val debugKeystore = file("zalith_launcher_debug.jks")
+val hasCustomDebugSigning = !defaultStorePassword.isNullOrBlank() &&
+    !defaultKeyPassword.isNullOrBlank()
+
+require(
+    defaultStorePassword.isNullOrBlank() == defaultKeyPassword.isNullOrBlank()
+) {
+    "Set both default_store_password and default_key_password to use a custom debug keystore."
+}
+require(!hasCustomDebugSigning || debugKeystore.isFile) {
+    "ZalithLauncher/zalith_launcher_debug.jks is missing for the configured custom debug signing."
+}
 val defaultCurseForgeApiKey = project.findProperty("curseforge_api_key") as? String
 
 val projectArch: String = System.getProperty("arch", "all")
@@ -41,7 +53,7 @@ fun getKeyFromLocal(envKey: String, fileName: String? = null, default: String? =
 }
 
 android {
-    namespace = zalithPackageName
+    namespace = astralPackageName
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -55,16 +67,18 @@ android {
             keyAlias = "movtery_zalith"
             keyPassword = getKeyFromLocal("KEY_PASSWORD", ".key_password.txt")
         }
-        create("debugBuild") {
-            storeFile = file("zalith_launcher_debug.jks")
-            storePassword = defaultStorePassword
-            keyAlias = "movtery_zalith_debug"
-            keyPassword = defaultKeyPassword
+        if (hasCustomDebugSigning) {
+            create("debugBuild") {
+                storeFile = debugKeystore
+                storePassword = requireNotNull(defaultStorePassword)
+                keyAlias = "movtery_zalith_debug"
+                keyPassword = requireNotNull(defaultKeyPassword)
+            }
         }
     }
 
     defaultConfig {
-        applicationId = zalithPackageName
+        applicationId = astralPackageName
         applicationIdSuffix = ".v2"
         minSdk = 26
         targetSdk = 36
@@ -87,7 +101,9 @@ android {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
-            signingConfig = signingConfigs.getByName("debugBuild")
+            if (hasCustomDebugSigning) {
+                signingConfig = signingConfigs.getByName("debugBuild")
+            }
         }
     }
 
@@ -325,6 +341,7 @@ dependencies {
     //Test
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver3)
+    testImplementation(libs.okhttp.tls)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

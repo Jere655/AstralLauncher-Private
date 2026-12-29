@@ -28,6 +28,7 @@ import com.movtery.zalithlauncher.game.account.auth_server.models.AuthResult
 import com.movtery.zalithlauncher.game.account.auth_server.models.Refresh
 import com.movtery.zalithlauncher.path.GLOBAL_CLIENT
 import com.movtery.zalithlauncher.utils.logging.Logger
+import com.movtery.zalithlauncher.utils.network.isHttpsUrl
 import com.movtery.zalithlauncher.utils.network.safeBodyAsJson
 import com.movtery.zalithlauncher.utils.network.safeBodyAsText
 import com.movtery.zalithlauncher.utils.string.decodeUnicode
@@ -165,8 +166,15 @@ class AuthServerApi(private var baseUrl: String) {
     }
 
     private fun requireBaseUrl(context: Context) {
-        if (Objects.isNull(baseUrl)) {
+        if (Objects.isNull(baseUrl) || baseUrl.isBlank()) {
             throw ResponseException(context.getString(R.string.account_other_login_baseurl_not_set))
+        }
+        // Passwords and access tokens are sent to this URL: cleartext HTTP
+        // would expose them to anyone on the network path.
+        if (!isHttpsUrl(baseUrl)) {
+            throw ResponseException(
+                "Auth server URL must use HTTPS; refusing to send credentials over cleartext HTTP"
+            )
         }
     }
 
