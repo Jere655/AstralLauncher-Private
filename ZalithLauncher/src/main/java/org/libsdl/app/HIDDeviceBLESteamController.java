@@ -28,6 +28,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -317,7 +318,7 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             return "SteamController.unknown";
         }
         try {
-            return String.format("SteamController.%s", mDevice.getAddress());
+            return String.format(Locale.ROOT, "SteamController.%s", mDevice.getAddress());
         } catch (SecurityException e) {
             Log.w(TAG, "Bluetooth permission not granted while reading controller address", e);
             return "SteamController.unknown";
@@ -342,13 +343,12 @@ class HIDDeviceBLESteamController extends BluetoothGattCallback implements HIDDe
             return null;
         }
         try {
-            if (Build.VERSION.SDK_INT >= 23 /* Android 6.0 (M) */) {
-                try {
-                    return mDevice.connectGatt(context, managed, this, TRANSPORT_LE);
-                } catch (Exception e) {
-                    return mDevice.connectGatt(context, managed, this);
-                }
-            } else {
+            // minSdk is 26, so the TRANSPORT_LE overload (API 23+) is
+            // always available; keep the fallback for devices where the
+            // LE transport request itself fails.
+            try {
+                return mDevice.connectGatt(context, managed, this, TRANSPORT_LE);
+            } catch (Exception e) {
                 return mDevice.connectGatt(context, managed, this);
             }
         } catch (SecurityException e) {
