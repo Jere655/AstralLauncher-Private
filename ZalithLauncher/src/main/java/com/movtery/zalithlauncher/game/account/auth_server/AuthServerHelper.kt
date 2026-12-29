@@ -70,10 +70,16 @@ class AuthServerHelper(
                 apiServer.login(
                     context, email, password,
                     onSuccess = { authResult ->
+                        // The response comes from a third-party auth server:
+                        // validate it instead of trusting non-null fields.
                         if (!Objects.isNull(authResult.selectedProfile)) {
                             onlyOneRole(authResult, task)
-                        } else if (!Objects.isNull(authResult.availableProfiles)) {
+                        } else if (!authResult.availableProfiles.isNullOrEmpty()) {
                             hasMultipleRoles(authResult, task)
+                        } else {
+                            onFailed(ResponseException(
+                                "Auth server response contained neither a selected profile nor available profiles"
+                            ))
                         }
                     },
                     onFailed = onFailed
@@ -129,7 +135,9 @@ class AuthServerHelper(
      * 使用账号密码重新登录并匹配当前角色，仅在 validate 与 refresh 均被拒绝时调用
      */
     suspend fun passwordLogin(context: Context, account: Account) {
-        val authResult = apiServer.authenticate(context, account.otherAccount!!, password)
+        val otherAccount = account.otherAccount
+            ?: throw IllegalStateException("Stored external account is missing its account name")
+        val authResult = apiServer.authenticate(context, otherAccount, password)
         val selected = authResult.selectedProfile
         val matchedName: String
         val matchedId: String
@@ -163,13 +171,21 @@ class AuthServerHelper(
         val task = login(
             context,
             onlyOneRole = { authResult, task ->
-                val profileId = authResult.selectedProfile!!.id
+                val profile = authResult.selectedProfile ?: run {
+                    onFailed(ResponseException("Auth server response is missing the selected profile"))
+                    return@login
+                }
+                val profileId = profile.id
                 val account: Account = loadFromProfileID(profileId)
-                updateAccountInfo(account, authResult, authResult.selectedProfile!!.name, profileId)
+                updateAccountInfo(account, authResult, profile.name, profileId)
                 onSuccess(account, task)
             },
             hasMultipleRoles = { authResult, _ ->
-                selectRole(authResult.availableProfiles!!) { selectedProfile ->
+                val profiles = authResult.availableProfiles?.takeIf { it.isNotEmpty() } ?: run {
+                    onFailed(ResponseException("Auth server response is missing the available profiles"))
+                    return@login
+                }
+                selectRole(profiles) { selectedProfile ->
                     val profileId = selectedProfile.id
                     val account: Account = loadFromProfileID(profileId)
                     updateAccountInfo(account, authResult, selectedProfile.name, profileId)
@@ -193,15 +209,23 @@ class AuthServerHelper(
         return login(
             context,
             onlyOneRole = { authResult, task ->
-                if (authResult.selectedProfile!!.id != account.profileId) {
+                val profile = authResult.selectedProfile ?: run {
+                    onFailed(ResponseException("Auth server response is missing the selected profile"))
+                    return@login
+                }
+                if (profile.id != account.profileId) {
                     roleNotFound()
                     return@login
                 }
-                updateAccountInfo(account, authResult, authResult.selectedProfile!!.name, authResult.selectedProfile!!.id)
+                updateAccountInfo(account, authResult, profile.name, profile.id)
                 onSuccess(account, task)
             },
             hasMultipleRoles = { authResult, task ->
-                authResult.availableProfiles!!.forEach { profile ->
+                val profiles = authResult.availableProfiles?.takeIf { it.isNotEmpty() } ?: run {
+                    onFailed(ResponseException("Auth server response is missing the available profiles"))
+                    return@login
+                }
+                profiles.forEach { profile ->
                     if (profile.id == account.profileId) {
                         //匹配当前账号的ID时，那么这个角色就是这个账号
                         updateAccountInfo(account, authResult, profile.name, profile.id)
