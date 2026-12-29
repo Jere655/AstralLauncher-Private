@@ -600,7 +600,7 @@ private fun customDark(
 }
 
 @Composable
-fun ZalithLauncherTheme(
+fun AstralLauncherTheme(
     darkTheme: Boolean = isLauncherInDarkTheme(),
     // Dynamic color is available on Android 12+
     dynamicColor: Boolean = true,

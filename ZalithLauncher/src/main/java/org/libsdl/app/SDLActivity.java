@@ -2036,17 +2036,17 @@ public class SDLActivity extends Activity implements View.OnSystemUiVisibilityCh
     public static String formatLocale(Locale locale) {
         String result = "";
         String lang = "";
-        if (locale.getLanguage() == "in") {
+        if ("in".equals(locale.getLanguage())) {
             // Indonesian is "id" according to ISO 639.2, but on Android is "in" because of Java backwards compatibility
             lang = "id";
-        } else if (locale.getLanguage() == "") {
+        } else if (locale.getLanguage() == null || locale.getLanguage().isEmpty()) {
             // Make sure language is never empty
             lang = "und";
         } else {
             lang = locale.getLanguage();
         }
 
-        if (locale.getCountry() == "") {
+        if (locale.getCountry() == null || locale.getCountry().isEmpty()) {
             result = lang;
         } else {
             result = lang + "_" + locale.getCountry();
