@@ -345,6 +345,8 @@
     <string name="generic_saving">Guardando…</string>
     <string name="sort_by_last_played">Ordenar por última vez jugado</string>
     <string name="import_modpack">Importar modpack</string>
+    <string name="external_import_confirm_message_modpack">Otra aplicación, o un archivo que abriste, ha solicitado importar este modpack. Continúa solo si confías en este archivo.</string>
+    <string name="external_import_confirm_message_controls">Otra aplicación, o un archivo que abriste, ha solicitado importar este diseño de controles. Continúa solo si confías en este archivo.</string>
     <string name="import_modpack_tip">Puedes importar modpacks locales. El launcher actualmente soporta estos formatos:</string>
     <string name="import_modpack_task_unpack">Importar y descomprimir archivo</string>
     <string name="import_modpack_task_parse">Procesar modpack</string>

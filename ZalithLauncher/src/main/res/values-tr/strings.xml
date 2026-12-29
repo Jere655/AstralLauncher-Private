@@ -294,6 +294,8 @@
     <string name="download_assets_features_locale">Yerel</string>
     <string name="download_assets_features_models">Modeller</string>
     <string name="import_modpack">Modpack\'i İçe Aktar</string>
+    <string name="external_import_confirm_message_modpack">Başka bir uygulama veya açtığınız bir dosya, bu modpack\'in içe aktarılmasını istedi. Yalnızca bu dosyaya güveniyorsanız devam edin.</string>
+    <string name="external_import_confirm_message_controls">Başka bir uygulama veya açtığınız bir dosya, bu kontrol düzeninin içe aktarılmasını istedi. Yalnızca bu dosyaya güveniyorsanız devam edin.</string>
     <string name="import_modpack_tip">Yerel mod paketi dosyalarını içe aktarabilirsiniz. Başlatıcı şu anda bu formatları desteklemektedir:</string>
     <string name="import_modpack_task_unpack">Dosyayı İçe Aktar ve Paketten Çıkar</string>
     <string name="import_modpack_task_parse">Mod Paketini Ayrıştır</string>

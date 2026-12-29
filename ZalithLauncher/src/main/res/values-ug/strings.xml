@@ -366,6 +366,8 @@
     <string name="download_assets_features_locale">يەرلىك تەڭشەك</string>
     <string name="download_assets_features_models">مودېللار</string>
     <string name="import_modpack">Modpack كىرگۈزۈش</string>
+    <string name="external_import_confirm_message_modpack">باشقا بىر ئەپ ياكى سىز ئاچقان ھۆججەت بۇ Modpack نى كىرگۈزۈشنى تەلەپ قىلدى. پەقەت بۇ ھۆججەتكە ئىشەنسىڭىزلا داۋام قىلىڭ.</string>
+    <string name="external_import_confirm_message_controls">باشقا بىر ئەپ ياكى سىز ئاچقان ھۆججەت بۇ كونترول ئورۇنلاشتۇرۇشىنى كىرگۈزۈشنى تەلەپ قىلدى. پەقەت بۇ ھۆججەتكە ئىشەنسىڭىزلا داۋام قىلىڭ.</string>
     <string name="import_modpack_tip">يەرلىك modpack ھۆججەتلىرىنى كىرگۈزەلەيسىز. قوزغاتقۇچ ھازىر بۇ فورماتلارنى قوللايدۇ:</string>
     <string name="import_modpack_task_unpack">ھۆججەتنى كىرگۈزۈش ۋە چىقىرىش</string>
     <string name="import_modpack_task_parse">Modpack نى تەھلىل قىلىش</string>

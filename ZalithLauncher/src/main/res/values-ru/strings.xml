@@ -967,6 +967,8 @@
     <string name="settings_gamepad_summary">Включите или отключите управление геймпадом. Если стороннее устройство ошибочно распознаётся как геймпад, пожалуйста, отключите эту опцию.</string>
     <string name="generic_tip">Подсказка</string>
     <string name="import_modpack">Импорт сборки</string>
+    <string name="external_import_confirm_message_modpack">Другое приложение или открытый вами файл запросили импорт этой сборки. Продолжайте, только если доверяете этому файлу.</string>
+    <string name="external_import_confirm_message_controls">Другое приложение или открытый вами файл запросили импорт этой раскладки управления. Продолжайте, только если доверяете этому файлу.</string>
     <string name="import_modpack_tip">Вы можете импортировать файлы сборки. Лаунчер поддерживает следующие форматы:</string>
     <string name="import_modpack_task_unpack">Импорт и распаковка файла</string>
     <string name="import_modpack_task_parse">Анализ сборки</string>

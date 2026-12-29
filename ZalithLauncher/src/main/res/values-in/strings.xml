@@ -950,6 +950,8 @@
     <string name="control_editor_edit_event_launcher_send_text_hint">Biarkan kosong jika tidak ada aksi</string>
     <string name="generic_tip">Tips</string>
     <string name="import_modpack">Impor Modpack</string>
+    <string name="external_import_confirm_message_modpack">Aplikasi lain, atau file yang Anda buka, telah meminta untuk mengimpor modpack ini. Lanjutkan hanya jika Anda mempercayai file ini.</string>
+    <string name="external_import_confirm_message_controls">Aplikasi lain, atau file yang Anda buka, telah meminta untuk mengimpor layout kontrol ini. Lanjutkan hanya jika Anda mempercayai file ini.</string>
     <string name="import_modpack_tip">Kamu bisa mengimpor file modpack lokal. Launcher saat ini mendukung format berikut:</string>
     <string name="import_modpack_task_unpack">Impor dan buka paket file</string>
     <string name="import_modpack_task_parse">Memproses modpack</string>

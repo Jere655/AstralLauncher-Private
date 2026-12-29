@@ -366,6 +366,8 @@
     <string name="download_assets_features_locale">Locale</string>
     <string name="download_assets_features_models">Mga Modelo</string>
     <string name="import_modpack">I-import ang Modpack</string>
+    <string name="external_import_confirm_message_modpack">Hiniling ng ibang app, o ng file na binuksan mo, na i-import ang modpack na ito. Magpatuloy lang kung pinagkakatiwalaan mo ang file na ito.</string>
+    <string name="external_import_confirm_message_controls">Hiniling ng ibang app, o ng file na binuksan mo, na i-import ang layout ng kontrol na ito. Magpatuloy lang kung pinagkakatiwalaan mo ang file na ito.</string>
     <string name="import_modpack_tip">Maaari kang mag-import ng mga lokal na file ng modpack. Sinusuportahan ng launcher sa kasalukuyan ang mga format na ito:</string>
     <string name="import_modpack_task_unpack">I-import at i-unpack ang file</string>
     <string name="import_modpack_task_parse">I-parse ang modpack</string>

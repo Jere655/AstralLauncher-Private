@@ -947,6 +947,8 @@
     <string name="settings_gamepad_summary">コントローラーでの操作を有効または無効にします。他のデバイスが誤ってコントローラーとして認識される場合は、このオプションを無効にしてください。</string>
     <string name="generic_tip">ヒント</string>
     <string name="import_modpack">モッドパックをインポート</string>
+    <string name="external_import_confirm_message_modpack">別のアプリ、または開いたファイルが、このモッドパックのインポートを要求しています。このファイルを信頼できる場合のみ続行してください。</string>
+    <string name="external_import_confirm_message_controls">別のアプリ、または開いたファイルが、このコントロールレイアウトのインポートを要求しています。このファイルを信頼できる場合のみ続行してください。</string>
     <string name="import_modpack_tip">ローカルのモッドパックファイルをインポートできます。ランチャーは現在、以下の形式をサポートしています:</string>
     <string name="import_modpack_task_unpack">ファイルのインポートと解凍</string>
     <string name="import_modpack_task_parse">モッドパックを解析</string>

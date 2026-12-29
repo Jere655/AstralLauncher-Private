@@ -858,6 +858,8 @@
     <string name="download_assets_id_not_found">Projeto não encontrado!</string>
     <string name="download_assets_id_unsupported">Projeto não suportado!</string>
     <string name="import_modpack">Importar ModPack</string>
+    <string name="external_import_confirm_message_modpack">Outra aplicação, ou um ficheiro que abriu, solicitou a importação deste ModPack. Continue apenas se confiar neste ficheiro.</string>
+    <string name="external_import_confirm_message_controls">Outra aplicação, ou um ficheiro que abriu, solicitou a importação deste esquema de controlos. Continue apenas se confiar neste ficheiro.</string>
     <string name="import_modpack_tip">Pode importar ficheiros de modpacks locais. O launcher atualmente suporta estes formatos:</string>
     <string name="import_modpack_task_unpack">Importar e descompactar ficheiro</string>
     <string name="import_modpack_task_parse">Analisar Modpack</string>
