@@ -35,7 +35,7 @@ jobs:
         with:
           add-job-summary: "on-failure"
       - name: Run JVM unit tests
-        run: ./gradlew :ZalithLauncher:testDebugUnitTest --stacktrace
+        run: ./gradlew :AstralLauncher:testDebugUnitTest --stacktrace
       - name: Upload JVM test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -67,7 +67,7 @@ jobs:
         with:
           add-job-summary: "on-failure"
       - name: Run Android Lint
-        run: ./gradlew :ZalithLauncher:lintDebug --stacktrace
+        run: ./gradlew :AstralLauncher:lintDebug --stacktrace
       - name: Upload Android Lint reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -97,7 +97,7 @@ jobs:
         with:
           add-job-summary: "on-failure"
       - name: Assemble Debug APK (ARM64)
-        run: ./gradlew :ZalithLauncher:assembleDebug -Darch=arm64 --stacktrace
+        run: ./gradlew :AstralLauncher:assembleDebug -Darch=arm64 --stacktrace
       - name: Upload ARM64 Debug APK
         uses: actions/upload-artifact@v4
         with:
