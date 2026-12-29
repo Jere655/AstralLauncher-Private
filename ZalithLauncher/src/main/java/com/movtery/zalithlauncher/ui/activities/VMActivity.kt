@@ -123,6 +123,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.libsdl.app.HIDDeviceManager
 import org.libsdl.app.SDLActivity
 import org.libsdl.app.SDLSurface
 import org.lwjgl.glfw.CallbackBridge
@@ -359,6 +360,17 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
 
     private inline fun <T> withLauncher(block: Launcher.() -> T): T {
         return vmViewModel.session.launcher.block()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Forward the BLUETOOTH_CONNECT result so Bluetooth controller
+        // initialization can run immediately when the user grants it.
+        HIDDeviceManager.handleBluetoothPermissionResult(requestCode, grantResults)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -653,10 +665,14 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
         }
     }
 
-    // GestureBackNavigation: the KEYCODE_BACK check below is not back
-    // navigation (that goes through onBackPressedDispatcher above); it only
-    // intercepts systems that report a mouse right click as KEYCODE_BACK
-    // from a mouse source, which predictive back never generates.
+    // GestureBackNavigation: back navigation proper (gesture/predictive
+    // back) is handled by the OnBackPressedCallback registered in onCreate,
+    // not here. The KEYCODE_BACK check below only intercepts systems that
+    // report a mouse right click as KEYCODE_BACK from a mouse source
+    // (while key handling is enabled and text input is not active): it
+    // forwards a real right click and consumes the event. Any other
+    // KEYCODE_BACK falls through to shouldIgnoreKeyEvent/super below, or
+    // is consumed by the final return true without reaching super.
     @SuppressLint("RestrictedApi", "GestureBackNavigation")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!vmViewModel.keyHandle) return super.dispatchKeyEvent(event)
@@ -696,7 +712,7 @@ class VMActivity : BaseAppCompatActivity(), SurfaceTextureListener, SurfaceHolde
                     //一些系统会将鼠标右键当成KEYCODE_BACK来处理，需要在这里进行拦截
                     //然后发送真实的鼠标右键
                     withHandler { sendMouseRight(isPressed) }
-                    return false
+                    return true
                 }
             }
         }
