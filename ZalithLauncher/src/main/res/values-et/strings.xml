@@ -359,6 +359,8 @@
     <string name="download_assets_features_locale">Lokaat</string>
     <string name="download_assets_features_models">Mudelid</string>
     <string name="import_modpack">Impordi modipakk</string>
+    <string name="external_import_confirm_message_modpack">Teine rakendus või fail, mille avasid, on taotlenud selle modipaki importimist. Jätka ainult siis, kui usaldad seda faili.</string>
+    <string name="external_import_confirm_message_controls">Teine rakendus või fail, mille avasid, on taotlenud selle juhtimiskujunduse importimist. Jätka ainult siis, kui usaldad seda faili.</string>
     <string name="import_modpack_tip">Saad importida kohalikke modipakifaile. Käivitaja toetab praegu järgmisi vorminguid:</string>
     <string name="import_modpack_task_unpack">Impordi ja paki fail lahti</string>
     <string name="import_modpack_task_parse">Töötle modipakki</string>

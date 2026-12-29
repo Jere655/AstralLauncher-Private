@@ -367,6 +367,8 @@
     <string name="download_assets_features_locale">Impostazioni locali</string>
     <string name="download_assets_features_models">Modelli</string>
     <string name="import_modpack">Importa modpack</string>
+    <string name="external_import_confirm_message_modpack">Un\'altra app, o un file che hai aperto, ha richiesto di importare questo modpack. Continua solo se ti fidi di questo file.</string>
+    <string name="external_import_confirm_message_controls">Un\'altra app, o un file che hai aperto, ha richiesto di importare questo layout controlli. Continua solo se ti fidi di questo file.</string>
     <string name="import_modpack_tip">Puoi importare file modpack locali. Attualmente il launcher supporta questi formati:</string>
     <string name="import_modpack_task_unpack">Importa ed estrai file</string>
     <string name="import_modpack_task_parse">Analizza modpack</string>

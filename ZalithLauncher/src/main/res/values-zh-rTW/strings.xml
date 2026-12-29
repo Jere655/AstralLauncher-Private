@@ -333,6 +333,8 @@
     <string name="download_assets_features_models">模型</string>
     <!--  导入模組包  -->
     <string name="import_modpack">匯入模組包</string>
+    <string name="external_import_confirm_message_modpack">另一個應用程式，或你開啟的檔案，請求匯入此模組包。僅當你信任此檔案時才繼續。</string>
+    <string name="external_import_confirm_message_controls">另一個應用程式，或你開啟的檔案，請求匯入此控制配置。僅當你信任此檔案時才繼續。</string>
     <string name="import_modpack_tip">您可以自行匯入本地模組包文件，啟動器目前支援以下格式：</string>
     <string name="import_modpack_task_unpack">匯入並解壓文件</string>
     <string name="import_modpack_task_parse">解析模組包</string>

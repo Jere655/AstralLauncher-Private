@@ -195,6 +195,8 @@
     <string name="download_assets_features_locale">ท้องถิ่น</string>
     <string name="download_assets_features_models">โมเดล</string>
     <string name="import_modpack">นำเข้ามอดแพ็ก</string>
+    <string name="external_import_confirm_message_modpack">แอปอื่น หรือไฟล์ที่คุณเปิด ได้ร้องขอให้นำเข้ามอดแพ็กนี้ ดำเนินการต่อเฉพาะเมื่อคุณเชื่อถือไฟล์นี้เท่านั้น</string>
+    <string name="external_import_confirm_message_controls">แอปอื่น หรือไฟล์ที่คุณเปิด ได้ร้องขอให้นำเข้ารูปแบบการควบคุมนี้ ดำเนินการต่อเฉพาะเมื่อคุณเชื่อถือไฟล์นี้เท่านั้น</string>
     <string name="import_modpack_tip">คุณสามารถนำเข้าไฟล์มอดแพ็กภายในเครื่องได้ โดยลอนเชอร์รองรับรูปแบบไฟล์ดังต่อไปนี้:</string>
     <string name="import_modpack_task_unpack">นำเข้าและแตกไฟล์</string>
     <string name="import_modpack_task_parse">วิเคราะห์มอดแพ็ก</string>

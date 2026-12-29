@@ -771,19 +771,18 @@ class MainActivity : BaseAppCompatActivity() {
             } else {
                 R.string.control_manage_import
             }
-            // TODO: localize this message (needs new strings in all locales).
             // Title and buttons reuse existing localized strings.
-            val typeLabel = if (isModpack) "modpack" else "control layout"
+            val messageRes = if (isModpack) {
+                R.string.external_import_confirm_message_modpack
+            } else {
+                R.string.external_import_confirm_message_controls
+            }
             val message = buildString {
                 if (fileName != null) {
                     append(getString(R.string.generic_file_name, fileName))
                     append("\n\n")
                 }
-                append(
-                    "Another app, or a file you opened, has requested " +
-                        "importing this $typeLabel. Only continue if you " +
-                        "trust this file."
-                )
+                append(getString(messageRes))
             }
 
             try {

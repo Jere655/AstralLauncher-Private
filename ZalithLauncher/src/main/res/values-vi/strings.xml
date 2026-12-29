@@ -947,6 +947,8 @@
     <string name="settings_control_mouse_pointer_arrow_title">Con trỏ mũi tên</string>
     <string name="generic_tip">Mẹo</string>
     <string name="import_modpack">Nhập modpack</string>
+    <string name="external_import_confirm_message_modpack">Một ứng dụng khác, hoặc tệp bạn đã mở, đã yêu cầu nhập modpack này. Chỉ tiếp tục nếu bạn tin tưởng tệp này.</string>
+    <string name="external_import_confirm_message_controls">Một ứng dụng khác, hoặc tệp bạn đã mở, đã yêu cầu nhập giao diện điều khiển này. Chỉ tiếp tục nếu bạn tin tưởng tệp này.</string>
     <string name="import_modpack_tip">Nhập file modpack. Hỗ trợ định dạng:</string>
     <string name="import_modpack_task_unpack">Nhập và giải nén</string>
     <string name="import_modpack_task_parse">Phân tích</string>

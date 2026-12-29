@@ -293,6 +293,8 @@
     <string name="download_assets_features_models">نماذج</string>
     <string name="version_summary_fools_the_love_and_hugs_update">تحديث الحب والعناق، يملأ العالم بالسلام وقوس قزح.</string>
     <string name="import_modpack">استيراد مودباك</string>
+    <string name="external_import_confirm_message_modpack">طلب تطبيق آخر، أو ملف فتحته، استيراد هذا المودباك. لا تتابع إلا إذا كنت تثق بهذا الملف.</string>
+    <string name="external_import_confirm_message_controls">طلب تطبيق آخر، أو ملف فتحته، استيراد تخطيط التحكم هذا. لا تتابع إلا إذا كنت تثق بهذا الملف.</string>
     <string name="import_modpack_tip">يمكنك استيراد ملفات مودباك محلية. يدعم اللانشر حاليًا التنسيقات التالية:</string>
     <string name="import_modpack_task_unpack">استيراد وفك ضغط الملف</string>
     <string name="import_modpack_task_parse">تحليل حزمة المودباك</string>

@@ -377,6 +377,8 @@
     <string name="download_assets_features_models">Models</string>
     <!--  Import Modpack  -->
     <string name="import_modpack">Import Modpack</string>
+    <string name="external_import_confirm_message_modpack">Another app, or a file you opened, has requested importing this modpack. Only continue if you trust this file.</string>
+    <string name="external_import_confirm_message_controls">Another app, or a file you opened, has requested importing this control layout. Only continue if you trust this file.</string>
     <string name="import_modpack_tip">You can import local modpack files. The launcher currently supports these formats:</string>
     <string name="import_modpack_task_unpack">Import and unpack file</string>
     <string name="import_modpack_task_parse">Parse modpack</string>
