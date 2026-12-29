@@ -45,6 +45,8 @@ import com.movtery.zalithlauncher.setting.loadAllSettings
 import com.movtery.zalithlauncher.ui.theme.ZalithLauncherTheme
 import dagger.hilt.android.AndroidEntryPoint
 import java.nio.file.Paths
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * 文件管理器初始化结果
@@ -84,7 +86,10 @@ class FileManagerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        loadAllSettings(this, true)
+        // Settings reload does MMKV I/O and a system-service query: keep it off the main thread.
+        lifecycleScope.launch(Dispatchers.IO) {
+            loadAllSettings(applicationContext, true)
+        }
         initializeFromIntent()
 
         setContent {
@@ -106,7 +111,10 @@ class FileManagerActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        loadAllSettings(this, true)
+        // Settings reload does MMKV I/O and a system-service query: keep it off the main thread.
+        lifecycleScope.launch(Dispatchers.IO) {
+            loadAllSettings(applicationContext, true)
+        }
         initializeFromIntent()
     }
 
@@ -140,7 +148,10 @@ class FileManagerActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        loadAllSettings(this, true)
+        // Settings reload does MMKV I/O and a system-service query: keep it off the main thread.
+        lifecycleScope.launch(Dispatchers.IO) {
+            loadAllSettings(applicationContext, true)
+        }
         applySystemUiByOrientation()
         @Suppress("DEPRECATION")
         setTaskDescription(

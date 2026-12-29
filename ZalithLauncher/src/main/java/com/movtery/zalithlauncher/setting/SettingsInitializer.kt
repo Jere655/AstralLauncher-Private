@@ -19,6 +19,7 @@
 package com.movtery.zalithlauncher.setting
 
 import android.content.Context
+import androidx.annotation.WorkerThread
 import com.movtery.zalithlauncher.utils.device.Architecture
 import com.movtery.zalithlauncher.utils.platform.bytesToMB
 import com.movtery.zalithlauncher.utils.platform.getTotalMemory
@@ -30,7 +31,18 @@ private const val LWJGL_LIB_NAME_ARG = "-Dorg.lwjgl.opengl.libname="
  * 初始化处理所有设置项
  * @param reloadAll 是否重新加载全部设置项
  */
+@WorkerThread
 fun loadAllSettings(context: Context, reloadAll: Boolean = false) {
+    // Serialized: several activities may request a reload concurrently.
+    synchronized(loadAllSettingsLock) {
+        loadAllSettingsLocked(context, reloadAll)
+    }
+}
+
+private val loadAllSettingsLock = Any()
+
+@WorkerThread
+private fun loadAllSettingsLocked(context: Context, reloadAll: Boolean) {
     if (reloadAll) AllSettings.reloadAll()
     if (AllSettings.ramAllocation.getValue() == null) {
         val ram = findBestRAMAllocation(context)
@@ -52,6 +64,7 @@ fun loadAllSettings(context: Context, reloadAll: Boolean = false) {
  * @param context Context needed to get the total memory of the device.
  * @return The best default value found.
  */
+@WorkerThread
 fun findBestRAMAllocation(context: Context): Int {
     if (Architecture.is32BitsDevice) return 696
 
